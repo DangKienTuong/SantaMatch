@@ -10,6 +10,7 @@ import Register from "@/pages/register";
 import Login from "@/pages/login";
 import Home from "@/pages/home";
 import YourSanta from "@/pages/your-santa";
+import Leaderboard from "@/pages/leaderboard";
 import Admin from "@/pages/admin";
 import NotFound from "@/pages/not-found";
 
@@ -45,6 +46,7 @@ function Router() {
       <Switch>
         <Route path="/" component={Home} />
         <Route path="/your-santa" component={YourSanta} />
+        <Route path="/leaderboard" component={Leaderboard} />
         <Route path="/admin" component={Admin} />
         <Route component={NotFound} />
       </Switch>

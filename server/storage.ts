@@ -23,6 +23,14 @@ export type ParticipantFilters = {
   matchStatus?: 'matched' | 'unmatched' | 'all';
 };
 
+export type LeaderboardEntry = {
+  participant1Name: string;
+  participant2Name: string;
+  completedAt: Date;
+  matchCreatedAt: Date;
+  timeDifferenceMs: number;
+};
+
 export interface IStorage {
   // Participant operations
   getParticipant(id: string): Promise<Participant | undefined>;
@@ -46,6 +54,9 @@ export interface IStorage {
   // Settings operations
   getSettings(): Promise<AppSettings>;
   updateSettings(isRevealEnabled: boolean): Promise<AppSettings>;
+
+  // Leaderboard operations
+  getLeaderboardData(): Promise<LeaderboardEntry[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -235,6 +246,59 @@ export class DatabaseStorage implements IStorage {
       .where(eq(appSettings.id, 1))
       .returning();
     return settings;
+  }
+
+  // Leaderboard operations
+  async getLeaderboardData(): Promise<LeaderboardEntry[]> {
+    const completedMatches = await db.query.matches.findMany({
+      where: eq(matches.isGameCompleted, true),
+      with: {
+        santa: true,
+        receiver: true,
+      },
+    });
+
+    const completedBySantaId = new Map<string, MatchWithParticipants>();
+    for (const match of completedMatches) {
+      completedBySantaId.set(match.santaId, match as MatchWithParticipants);
+    }
+
+    const leaderboardEntries: LeaderboardEntry[] = [];
+    const processedPairs = new Set<string>();
+
+    for (const match of completedMatches) {
+      const reverseMatch = completedBySantaId.get(match.receiverId);
+      
+      if (reverseMatch && reverseMatch.receiverId === match.santaId) {
+        const pairId = [match.santaId, match.receiverId].sort().join('-');
+        
+        if (!processedPairs.has(pairId)) {
+          processedPairs.add(pairId);
+          
+          const completedAt1 = match.gameCompletedAt!;
+          const completedAt2 = reverseMatch.gameCompletedAt!;
+          const maxCompletedAt = completedAt1 > completedAt2 ? completedAt1 : completedAt2;
+          
+          const createdAt1 = match.createdAt;
+          const createdAt2 = reverseMatch.createdAt;
+          const minCreatedAt = createdAt1 < createdAt2 ? createdAt1 : createdAt2;
+          
+          const timeDifferenceMs = maxCompletedAt.getTime() - minCreatedAt.getTime();
+          
+          leaderboardEntries.push({
+            participant1Name: match.santa.fullName,
+            participant2Name: match.receiver.fullName,
+            completedAt: maxCompletedAt,
+            matchCreatedAt: minCreatedAt,
+            timeDifferenceMs,
+          });
+        }
+      }
+    }
+
+    leaderboardEntries.sort((a, b) => a.timeDifferenceMs - b.timeDifferenceMs);
+
+    return leaderboardEntries;
   }
 }
 

@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
-import { User, Gift, Settings } from "lucide-react";
+import { User, Gift, Trophy, Settings } from "lucide-react";
 
 export default function BottomNav() {
   const [location] = useLocation();
@@ -17,6 +17,12 @@ export default function BottomNav() {
       href: "/your-santa",
       label: "Your Santa",
       icon: Gift,
+      show: true,
+    },
+    {
+      href: "/leaderboard",
+      label: "Leaderboard",
+      icon: Trophy,
       show: true,
     },
     {

@@ -217,6 +217,19 @@ export async function registerRoutes(
     }
   });
 
+  // ==================== LEADERBOARD ROUTES ====================
+
+  // Get leaderboard data (all authenticated users)
+  app.get("/api/leaderboard", isAuthenticated, async (req, res) => {
+    try {
+      const leaderboardData = await storage.getLeaderboardData();
+      res.json(leaderboardData);
+    } catch (error) {
+      console.error("Error fetching leaderboard:", error);
+      res.status(500).json({ message: "Failed to fetch leaderboard" });
+    }
+  });
+
   // ==================== SETTINGS ROUTES ====================
 
   // Get app settings
