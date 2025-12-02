@@ -303,7 +303,7 @@ export async function registerRoutes(
     }
   });
 
-  // Create random matches
+  // Create random matches (reciprocal pairs)
   app.post("/api/admin/create-matches", isAdmin, async (req, res) => {
     try {
       // Delete existing matches
@@ -320,22 +320,42 @@ export async function registerRoutes(
       // Shuffle participants for random matching
       const shuffled = [...participants].sort(() => Math.random() - 0.5);
       
-      // Create circular matches (each person is Santa for the next person)
+      // Create reciprocal pairs (A↔B means A is Santa for B AND B is Santa for A)
+      // If odd number, the last participant remains unmatched (special gift from BD/SWD)
       const createdMatches = [];
-      for (let i = 0; i < shuffled.length; i++) {
-        const santa = shuffled[i];
-        const receiver = shuffled[(i + 1) % shuffled.length];
+      const pairCount = Math.floor(shuffled.length / 2);
+      
+      for (let i = 0; i < pairCount; i++) {
+        const participant1 = shuffled[i * 2];
+        const participant2 = shuffled[i * 2 + 1];
         
-        const match = await storage.createMatch({
-          santaId: santa.id,
-          receiverId: receiver.id,
+        // Create match: participant1 is Santa for participant2
+        const match1 = await storage.createMatch({
+          santaId: participant1.id,
+          receiverId: participant2.id,
         });
-        createdMatches.push(match);
+        createdMatches.push(match1);
+        
+        // Create reverse match: participant2 is Santa for participant1
+        const match2 = await storage.createMatch({
+          santaId: participant2.id,
+          receiverId: participant1.id,
+        });
+        createdMatches.push(match2);
       }
 
+      // Check if there's an odd participant left unmatched
+      const hasUnmatchedParticipant = shuffled.length % 2 === 1;
+      const unmatchedParticipant = hasUnmatchedParticipant ? shuffled[shuffled.length - 1] : null;
+
       res.json({ 
-        message: "Matches created successfully", 
-        matchCount: createdMatches.length 
+        message: hasUnmatchedParticipant 
+          ? `Matches created successfully. ${unmatchedParticipant?.fullName} will receive a special gift from BD/SWD.`
+          : "Matches created successfully", 
+        matchCount: createdMatches.length,
+        pairCount: pairCount,
+        hasUnmatchedParticipant,
+        unmatchedParticipantName: unmatchedParticipant?.fullName || null
       });
     } catch (error) {
       console.error("Error creating matches:", error);
