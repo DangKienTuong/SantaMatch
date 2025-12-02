@@ -256,6 +256,12 @@ export default function Admin() {
   const matchedCount = matches?.length ?? 0;
   const completedGames = matches?.filter(m => m.isGameCompleted).length ?? 0;
 
+  // Create a map of participant ID -> their matching partner (who they are Santa for)
+  const getMatchingPartner = (participantId: string): string | null => {
+    const match = matches?.find(m => m.santaId === participantId);
+    return match?.receiver?.fullName ?? null;
+  };
+
   // Get top 10 fastest completions
   const topCompletions = matches
     ?.filter(m => m.isGameCompleted && m.gameCompletedAt)
@@ -608,90 +614,109 @@ export default function Admin() {
                         <TableHead>Name</TableHead>
                         <TableHead>Email</TableHead>
                         <TableHead>Department</TableHead>
+                        <TableHead>Matching Partner</TableHead>
                         <TableHead>Match Status</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {filteredParticipants?.map((participant) => (
-                        <TableRow key={participant.id} data-testid={`row-participant-${participant.id}`}>
-                          <TableCell className="font-medium">
-                            <div className="flex items-center gap-2">
-                              <div className="w-8 h-8 rounded-full bg-[#C41E3A]/10 flex items-center justify-center text-sm font-bold text-[#C41E3A]">
-                                {participant.fullName.charAt(0)}
+                      {filteredParticipants?.map((participant) => {
+                        const matchingPartner = getMatchingPartner(participant.id);
+                        return (
+                          <TableRow key={participant.id} data-testid={`row-participant-${participant.id}`}>
+                            <TableCell className="font-medium">
+                              <div className="flex items-center gap-2">
+                                <div className="w-8 h-8 rounded-full bg-[#C41E3A]/10 flex items-center justify-center text-sm font-bold text-[#C41E3A]">
+                                  {participant.fullName.charAt(0)}
+                                </div>
+                                <span>{participant.fullName}</span>
+                                {participant.isAdmin && (
+                                  <Badge variant="secondary" className="bg-[#FFD700]/20 text-[#b8860b]">
+                                    Admin
+                                  </Badge>
+                                )}
                               </div>
-                              <span>{participant.fullName}</span>
-                              {participant.isAdmin && (
-                                <Badge variant="secondary" className="bg-[#FFD700]/20 text-[#b8860b]">
-                                  Admin
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {participant.email}
+                            </TableCell>
+                            <TableCell>{participant.department}</TableCell>
+                            <TableCell>
+                              {matchingPartner ? (
+                                <span className="text-[#228B22] font-medium">{matchingPartner}</span>
+                              ) : (
+                                <span className="text-muted-foreground">-</span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              {participant.matchStatus === 'matched' ? (
+                                <Badge variant="outline" className="border-[#228B22] text-[#228B22]">
+                                  <CheckCircle className="w-3 h-3 mr-1" />
+                                  Matched
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="text-muted-foreground">
+                                  Unmatched
                                 </Badge>
                               )}
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">
-                            {participant.email}
-                          </TableCell>
-                          <TableCell>{participant.department}</TableCell>
-                          <TableCell>
-                            {participant.matchStatus === 'matched' ? (
-                              <Badge variant="outline" className="border-[#228B22] text-[#228B22]">
-                                <CheckCircle className="w-3 h-3 mr-1" />
-                                Matched
-                              </Badge>
-                            ) : (
-                              <Badge variant="outline" className="text-muted-foreground">
-                                Unmatched
-                              </Badge>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
                     </TableBody>
                   </Table>
                 </div>
 
                 {/* Mobile List View */}
                 <div className="md:hidden space-y-2" data-testid="list-participants">
-                  {filteredParticipants?.map((participant) => (
-                    <div 
-                      key={participant.id}
-                      className="flex items-center gap-3 p-3 bg-muted/30 rounded-lg"
-                      data-testid={`item-participant-${participant.id}`}
-                    >
-                      <div className="w-10 h-10 rounded-full bg-[#C41E3A]/10 flex items-center justify-center text-sm font-bold text-[#C41E3A]">
-                        {participant.fullName.charAt(0)}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <p className="font-medium text-foreground truncate">
-                            {participant.fullName}
+                  {filteredParticipants?.map((participant) => {
+                    const matchingPartner = getMatchingPartner(participant.id);
+                    return (
+                      <div 
+                        key={participant.id}
+                        className="flex items-center gap-3 p-3 bg-muted/30 rounded-lg"
+                        data-testid={`item-participant-${participant.id}`}
+                      >
+                        <div className="w-10 h-10 rounded-full bg-[#C41E3A]/10 flex items-center justify-center text-sm font-bold text-[#C41E3A]">
+                          {participant.fullName.charAt(0)}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="font-medium text-foreground truncate">
+                              {participant.fullName}
+                            </p>
+                            {participant.isAdmin && (
+                              <Badge variant="secondary" className="bg-[#FFD700]/20 text-[#b8860b]">
+                                Admin
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-xs text-muted-foreground truncate">
+                            {participant.email}
                           </p>
-                          {participant.isAdmin && (
-                            <Badge variant="secondary" className="bg-[#FFD700]/20 text-[#b8860b]">
-                              Admin
+                          <p className="text-xs text-muted-foreground">
+                            {participant.department}
+                          </p>
+                          {matchingPartner && (
+                            <p className="text-xs text-[#228B22] font-medium">
+                              Partner: {matchingPartner}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex-shrink-0">
+                          {participant.matchStatus === 'matched' ? (
+                            <Badge variant="outline" className="border-[#228B22] text-[#228B22]">
+                              <CheckCircle className="w-3 h-3 mr-1" />
+                              Matched
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-muted-foreground">
+                              Unmatched
                             </Badge>
                           )}
                         </div>
-                        <p className="text-xs text-muted-foreground truncate">
-                          {participant.email}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {participant.department}
-                        </p>
                       </div>
-                      <div className="flex-shrink-0">
-                        {participant.matchStatus === 'matched' ? (
-                          <Badge variant="outline" className="border-[#228B22] text-[#228B22]">
-                            <CheckCircle className="w-3 h-3 mr-1" />
-                            Matched
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-muted-foreground">
-                            Unmatched
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </>
             )}

@@ -62,13 +62,19 @@ A mobile-friendly Christmas event web application for Bosch Digital BD/SWD Chris
 3. **24-hour Session** - Auto-login after signup with session persistence
 4. **Profile View** - Display registered user information with edit capability (before matching)
 5. **Profile Editing** - Users can update outfit, features, and hobbies before being matched
-6. **Your Santa Tab** - Admin-controlled visibility, shows partner's clues (outfit, features, hobbies)
-7. **Email Verification Game** - Guess partner's email from multiple choices to reveal their identity
-8. **Public Leaderboard** - Shows all successful matches with completion times visible to all authenticated users
-9. **Admin Dashboard** - Total participants, matching status, top 10 fastest completions
-10. **Admin Controls** - Toggle reveal status, create random matches
+6. **Your Santa Tab** - Only visible to non-admin users when admin enables reveal, shows partner's clues
+7. **Email Verification Game** - Text input to guess partner's email and reveal their identity
+8. **Public Leaderboard** - Only visible to non-admin users when reveal is enabled
+9. **Admin Dashboard** - Total participants, matching status, top 10 fastest completions, Matching Partner column
+10. **Admin Controls** - Toggle reveal status, create random matches (excludes admin accounts)
 11. **Admin Search/Filter** - Search participants by name/email, filter by department and match status
 12. **CSV Export** - Bulk export participants and matches data for event organizers
+
+## Important Design Decisions
+- Admin accounts are excluded from Secret Santa matching - they can manage the event without participating
+- "Your Santa" and "Leaderboard" tabs are hidden by default, only visible to regular users when admin enables reveal
+- Admins only see "Profile" and "Admin" tabs in navigation
+- Email verification uses text input (not multiple choice) for users to guess their Santa's email
 
 ## API Endpoints
 ### Authentication

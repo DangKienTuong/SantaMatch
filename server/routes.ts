@@ -309,11 +309,12 @@ export async function registerRoutes(
       // Delete existing matches
       await storage.deleteAllMatches();
       
-      // Get all participants
-      const participants = await storage.getAllParticipants();
+      // Get all participants and exclude admin accounts from matching
+      const allParticipants = await storage.getAllParticipants();
+      const participants = allParticipants.filter(p => !p.isAdmin);
       
       if (participants.length < 2) {
-        return res.status(400).json({ message: "Need at least 2 participants" });
+        return res.status(400).json({ message: "Need at least 2 non-admin participants" });
       }
 
       // Shuffle participants for random matching

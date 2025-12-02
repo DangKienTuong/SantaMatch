@@ -1,10 +1,19 @@
 import { Link, useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { User, Gift, Trophy, Settings } from "lucide-react";
+import type { AppSettings } from "@shared/schema";
 
 export default function BottomNav() {
   const [location] = useLocation();
   const { isAdmin } = useAuth();
+
+  const { data: settings } = useQuery<AppSettings>({
+    queryKey: ["/api/settings"],
+    retry: false,
+  });
+
+  const isRevealEnabled = settings?.isRevealEnabled ?? false;
 
   const navItems = [
     {
@@ -17,13 +26,13 @@ export default function BottomNav() {
       href: "/your-santa",
       label: "Your Santa",
       icon: Gift,
-      show: true,
+      show: !isAdmin && isRevealEnabled,
     },
     {
       href: "/leaderboard",
       label: "Leaderboard",
       icon: Trophy,
-      show: true,
+      show: !isAdmin && isRevealEnabled,
     },
     {
       href: "/admin",

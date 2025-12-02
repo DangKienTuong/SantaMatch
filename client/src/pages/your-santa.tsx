@@ -1,24 +1,24 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { MatchWithParticipants, AppSettings, Participant } from "@shared/schema";
+import type { MatchWithParticipants, AppSettings } from "@shared/schema";
 import { 
   Gift, Snowflake, Shirt, Sparkles, Heart, HelpCircle, 
-  CheckCircle, XCircle, Clock, User, Mail, Building, Star, Lock
+  CheckCircle, XCircle, Clock, User, Mail, Building, Star, Lock, Send
 } from "lucide-react";
 
 export default function YourSanta() {
   const { user, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
-  const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
+  const [emailGuess, setEmailGuess] = useState("");
   const [isWrong, setIsWrong] = useState(false);
-  const [emailOptions, setEmailOptions] = useState<string[]>([]);
 
   const { data: settings, isLoading: settingsLoading } = useQuery<AppSettings>({
     queryKey: ["/api/settings"],
@@ -30,27 +30,6 @@ export default function YourSanta() {
     retry: false,
     enabled: !!settings?.isRevealEnabled,
   });
-
-  const { data: participants } = useQuery<Participant[]>({
-    queryKey: ["/api/participants"],
-    retry: false,
-    enabled: !!settings?.isRevealEnabled && !!matchData && !matchData.isGameCompleted,
-  });
-
-  // Generate email options when we have the data
-  useEffect(() => {
-    if (matchData && participants && participants.length > 0 && !matchData.isGameCompleted) {
-      const santaEmail = matchData.santa.email;
-      const otherEmails = participants
-        .filter(p => p.email !== santaEmail && p.email !== user?.email)
-        .map(p => p.email)
-        .sort(() => Math.random() - 0.5)
-        .slice(0, 3);
-      
-      const allOptions = [...otherEmails, santaEmail].sort(() => Math.random() - 0.5);
-      setEmailOptions(allOptions);
-    }
-  }, [matchData, participants, user?.email]);
 
   const completeMutation = useMutation({
     mutationFn: async (email: string) => {
@@ -75,20 +54,26 @@ export default function YourSanta() {
     },
   });
 
-  const handleEmailSelect = (email: string) => {
-    if (matchData?.isGameCompleted) return;
+  const handleEmailSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (matchData?.isGameCompleted || !emailGuess.trim()) return;
     
-    setSelectedEmail(email);
+    const normalizedGuess = emailGuess.trim().toLowerCase();
+    const normalizedSantaEmail = matchData?.santa.email.toLowerCase();
     
-    if (email === matchData?.santa.email) {
+    if (normalizedGuess === normalizedSantaEmail) {
       setIsWrong(false);
-      completeMutation.mutate(email);
+      completeMutation.mutate(normalizedGuess);
     } else {
       setIsWrong(true);
+      toast({
+        title: "Wrong guess!",
+        description: "That's not your Secret Santa's email. Try again!",
+        variant: "destructive",
+      });
       setTimeout(() => {
         setIsWrong(false);
-        setSelectedEmail(null);
-      }, 1500);
+      }, 2000);
     }
   };
 
@@ -327,7 +312,7 @@ export default function YourSanta() {
               </CardContent>
             </Card>
 
-            {/* Email Selection */}
+            {/* Email Input */}
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
@@ -335,51 +320,47 @@ export default function YourSanta() {
                   Who Is Your Santa?
                 </CardTitle>
                 <p className="text-sm text-muted-foreground">
-                  Select the correct email based on the clues above
+                  Enter your Secret Santa's email based on the clues above
                 </p>
               </CardHeader>
-              <CardContent className="space-y-3">
-                {emailOptions.map((email, index) => {
-                  const isSelected = selectedEmail === email;
-                  const isCorrect = isSelected && email === santa.email;
-                  const isWrongSelected = isSelected && isWrong;
-
-                  return (
-                    <Button
-                      key={email}
-                      variant="outline"
-                      className={`w-full justify-start py-4 border-2 transition-all duration-300 ${
-                        isCorrect
-                          ? "bg-[#34C759]/10 border-[#34C759] text-[#34C759]"
-                          : isWrongSelected
-                          ? "bg-red-50 border-red-500 text-red-500 animate-pulse"
-                          : "hover:border-[#C41E3A]"
+              <CardContent>
+                <form onSubmit={handleEmailSubmit} className="space-y-4">
+                  <div className="relative">
+                    <Input
+                      type="email"
+                      placeholder="Enter your Santa's email..."
+                      value={emailGuess}
+                      onChange={(e) => setEmailGuess(e.target.value)}
+                      className={`pr-10 transition-all duration-300 ${
+                        isWrong
+                          ? "border-red-500 focus-visible:ring-red-500"
+                          : ""
                       }`}
-                      onClick={() => handleEmailSelect(email)}
                       disabled={completeMutation.isPending}
-                      data-testid={`button-email-${index}`}
-                    >
-                      <div className="flex items-center gap-3 w-full">
-                        <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                          isCorrect
-                            ? "bg-[#34C759] text-white"
-                            : isWrongSelected
-                            ? "bg-red-500 text-white"
-                            : "bg-muted text-muted-foreground"
-                        }`}>
-                          {isCorrect ? (
-                            <CheckCircle className="w-4 h-4" />
-                          ) : isWrongSelected ? (
-                            <XCircle className="w-4 h-4" />
-                          ) : (
-                            String.fromCharCode(65 + index)
-                          )}
-                        </div>
-                        <span className="text-sm truncate">{email}</span>
+                      data-testid="input-email-guess"
+                    />
+                    {isWrong && (
+                      <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
+                        <XCircle className="w-5 h-5 text-red-500" />
                       </div>
-                    </Button>
-                  );
-                })}
+                    )}
+                  </div>
+                  <Button
+                    type="submit"
+                    className="w-full bg-[#C41E3A] hover:bg-[#a31830] text-white py-6"
+                    disabled={completeMutation.isPending || !emailGuess.trim()}
+                    data-testid="button-submit-guess"
+                  >
+                    {completeMutation.isPending ? (
+                      "Checking..."
+                    ) : (
+                      <>
+                        <Send className="w-5 h-5 mr-2" />
+                        Submit Guess
+                      </>
+                    )}
+                  </Button>
+                </form>
               </CardContent>
             </Card>
           </>
