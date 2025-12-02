@@ -71,6 +71,9 @@ A mobile-friendly Christmas event web application for Bosch Digital BD/SWD Chris
 12. **CSV Export** - Bulk export participants and matches data for event organizers
 
 ## Important Design Decisions
+- **Reciprocal Matching**: If A is matched with B, then B is also matched with A (mutual pairs, not circular chain)
+- **Odd Participant Handling**: If odd number of participants, one receives "special gift from BD/SWD" instead of being matched
+- **Couple-based Leaderboard**: Ranks by couple completion time (when BOTH partners finish guessing)
 - Admin accounts are excluded from Secret Santa matching - they can manage the event without participating
 - "Your Santa" and "Leaderboard" tabs are hidden by default, only visible to regular users when admin enables reveal
 - Admins only see "Profile" and "Admin" tabs in navigation
