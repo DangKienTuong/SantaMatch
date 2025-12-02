@@ -1,16 +1,278 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
+import session from "express-session";
+import connectPg from "connect-pg-simple";
 import { storage } from "./storage";
+import { insertParticipantSchema, loginSchema } from "@shared/schema";
+import { z } from "zod";
+
+// Session type extension
+declare module "express-session" {
+  interface SessionData {
+    participantId: string;
+  }
+}
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  // Session setup with PostgreSQL store
+  const pgStore = connectPg(session);
+  const sessionStore = new pgStore({
+    conString: process.env.DATABASE_URL,
+    createTableIfMissing: true,
+    tableName: "sessions",
+  });
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  app.use(
+    session({
+      secret: process.env.SESSION_SECRET!,
+      store: sessionStore,
+      resave: false,
+      saveUninitialized: false,
+      cookie: {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        maxAge: 24 * 60 * 60 * 1000, // 24 hours
+        sameSite: "lax",
+      },
+    })
+  );
+
+  // Middleware to check authentication
+  const isAuthenticated = (req: any, res: any, next: any) => {
+    if (!req.session.participantId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    next();
+  };
+
+  // Middleware to check admin
+  const isAdmin = async (req: any, res: any, next: any) => {
+    if (!req.session.participantId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    const participant = await storage.getParticipant(req.session.participantId);
+    if (!participant?.isAdmin) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+    next();
+  };
+
+  // ==================== AUTH ROUTES ====================
+
+  // Get current user
+  app.get("/api/auth/user", async (req, res) => {
+    try {
+      if (!req.session.participantId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      const participant = await storage.getParticipant(req.session.participantId);
+      if (!participant) {
+        req.session.destroy(() => {});
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      res.json(participant);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+
+  // Register new participant
+  app.post("/api/register", async (req, res) => {
+    try {
+      const data = insertParticipantSchema.parse(req.body);
+      
+      // Check if email already exists
+      const existing = await storage.getParticipantByEmail(data.email);
+      if (existing) {
+        return res.status(400).json({ message: "Email already exists. Please log in instead." });
+      }
+
+      // Create participant
+      const participant = await storage.createParticipant(data);
+      
+      // Auto-login
+      req.session.participantId = participant.id;
+      
+      res.json(participant);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0].message });
+      }
+      console.error("Error registering:", error);
+      res.status(500).json({ message: "Failed to register" });
+    }
+  });
+
+  // Login
+  app.post("/api/login", async (req, res) => {
+    try {
+      const data = loginSchema.parse(req.body);
+      
+      const participant = await storage.getParticipantByEmailAndDepartment(
+        data.email, 
+        data.department
+      );
+      
+      if (!participant) {
+        return res.status(401).json({ message: "Invalid email or department" });
+      }
+
+      req.session.participantId = participant.id;
+      res.json(participant);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0].message });
+      }
+      console.error("Error logging in:", error);
+      res.status(500).json({ message: "Failed to login" });
+    }
+  });
+
+  // Logout
+  app.post("/api/logout", (req, res) => {
+    req.session.destroy((err) => {
+      if (err) {
+        return res.status(500).json({ message: "Failed to logout" });
+      }
+      res.json({ message: "Logged out successfully" });
+    });
+  });
+
+  // ==================== PARTICIPANT ROUTES ====================
+
+  // Get all participants (for email game options)
+  app.get("/api/participants", isAuthenticated, async (req, res) => {
+    try {
+      const participants = await storage.getAllParticipants();
+      res.json(participants);
+    } catch (error) {
+      console.error("Error fetching participants:", error);
+      res.status(500).json({ message: "Failed to fetch participants" });
+    }
+  });
+
+  // ==================== MATCH ROUTES ====================
+
+  // Get my match (receiver's perspective - who is my Santa)
+  app.get("/api/my-match", isAuthenticated, async (req: any, res) => {
+    try {
+      const match = await storage.getMatchByReceiverId(req.session.participantId);
+      res.json(match || null);
+    } catch (error) {
+      console.error("Error fetching match:", error);
+      res.status(500).json({ message: "Failed to fetch match" });
+    }
+  });
+
+  // Complete the game (guess correct email)
+  app.post("/api/complete-game", isAuthenticated, async (req: any, res) => {
+    try {
+      const { email } = req.body;
+      
+      const match = await storage.getMatchByReceiverId(req.session.participantId);
+      if (!match) {
+        return res.status(404).json({ message: "No match found" });
+      }
+
+      if (match.isGameCompleted) {
+        return res.status(400).json({ message: "Game already completed" });
+      }
+
+      if (match.santa.email.toLowerCase() !== email.toLowerCase()) {
+        return res.status(400).json({ message: "Incorrect email. Try again!" });
+      }
+
+      await storage.completeGame(match.id);
+      res.json({ success: true, message: "Congratulations! You found your Santa!" });
+    } catch (error) {
+      console.error("Error completing game:", error);
+      res.status(500).json({ message: "Failed to complete game" });
+    }
+  });
+
+  // ==================== SETTINGS ROUTES ====================
+
+  // Get app settings
+  app.get("/api/settings", async (req, res) => {
+    try {
+      const settings = await storage.getSettings();
+      res.json(settings);
+    } catch (error) {
+      console.error("Error fetching settings:", error);
+      res.status(500).json({ message: "Failed to fetch settings" });
+    }
+  });
+
+  // ==================== ADMIN ROUTES ====================
+
+  // Get all matches (admin only)
+  app.get("/api/matches", isAdmin, async (req, res) => {
+    try {
+      const matches = await storage.getAllMatches();
+      res.json(matches);
+    } catch (error) {
+      console.error("Error fetching matches:", error);
+      res.status(500).json({ message: "Failed to fetch matches" });
+    }
+  });
+
+  // Toggle reveal status
+  app.post("/api/admin/toggle-reveal", isAdmin, async (req, res) => {
+    try {
+      const { enabled } = req.body;
+      if (typeof enabled !== "boolean") {
+        return res.status(400).json({ message: "Invalid enabled value" });
+      }
+      const settings = await storage.updateSettings(enabled);
+      res.json(settings);
+    } catch (error) {
+      console.error("Error toggling reveal:", error);
+      res.status(500).json({ message: "Failed to toggle reveal" });
+    }
+  });
+
+  // Create random matches
+  app.post("/api/admin/create-matches", isAdmin, async (req, res) => {
+    try {
+      // Delete existing matches
+      await storage.deleteAllMatches();
+      
+      // Get all participants
+      const participants = await storage.getAllParticipants();
+      
+      if (participants.length < 2) {
+        return res.status(400).json({ message: "Need at least 2 participants" });
+      }
+
+      // Shuffle participants for random matching
+      const shuffled = [...participants].sort(() => Math.random() - 0.5);
+      
+      // Create circular matches (each person is Santa for the next person)
+      const createdMatches = [];
+      for (let i = 0; i < shuffled.length; i++) {
+        const santa = shuffled[i];
+        const receiver = shuffled[(i + 1) % shuffled.length];
+        
+        const match = await storage.createMatch({
+          santaId: santa.id,
+          receiverId: receiver.id,
+        });
+        createdMatches.push(match);
+      }
+
+      res.json({ 
+        message: "Matches created successfully", 
+        matchCount: createdMatches.length 
+      });
+    } catch (error) {
+      console.error("Error creating matches:", error);
+      res.status(500).json({ message: "Failed to create matches" });
+    }
+  });
 
   return httpServer;
 }

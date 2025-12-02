@@ -1,38 +1,147 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { 
+  participants, 
+  matches, 
+  appSettings,
+  type Participant, 
+  type InsertParticipant,
+  type Match,
+  type InsertMatch,
+  type AppSettings,
+  type MatchWithParticipants
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, and, desc } from "drizzle-orm";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  // Participant operations
+  getParticipant(id: string): Promise<Participant | undefined>;
+  getParticipantByEmail(email: string): Promise<Participant | undefined>;
+  getParticipantByEmailAndDepartment(email: string, department: string): Promise<Participant | undefined>;
+  getAllParticipants(): Promise<Participant[]>;
+  createParticipant(participant: InsertParticipant): Promise<Participant>;
+  
+  // Match operations
+  getMatch(id: string): Promise<Match | undefined>;
+  getMatchByReceiverId(receiverId: string): Promise<MatchWithParticipants | undefined>;
+  getAllMatches(): Promise<MatchWithParticipants[]>;
+  createMatch(match: InsertMatch): Promise<Match>;
+  completeGame(matchId: string): Promise<Match>;
+  deleteAllMatches(): Promise<void>;
+  
+  // Settings operations
+  getSettings(): Promise<AppSettings>;
+  updateSettings(isRevealEnabled: boolean): Promise<AppSettings>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  // Participant operations
+  async getParticipant(id: string): Promise<Participant | undefined> {
+    const [participant] = await db.select().from(participants).where(eq(participants.id, id));
+    return participant;
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getParticipantByEmail(email: string): Promise<Participant | undefined> {
+    const [participant] = await db.select().from(participants).where(eq(participants.email, email.toLowerCase()));
+    return participant;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
+  async getParticipantByEmailAndDepartment(email: string, department: string): Promise<Participant | undefined> {
+    const [participant] = await db.select().from(participants).where(
+      and(
+        eq(participants.email, email.toLowerCase()),
+        eq(participants.department, department)
+      )
     );
+    return participant;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async getAllParticipants(): Promise<Participant[]> {
+    return db.select().from(participants).orderBy(desc(participants.createdAt));
+  }
+
+  async createParticipant(insertParticipant: InsertParticipant): Promise<Participant> {
+    const [participant] = await db
+      .insert(participants)
+      .values({
+        ...insertParticipant,
+        email: insertParticipant.email.toLowerCase(),
+      })
+      .returning();
+    return participant;
+  }
+
+  // Match operations
+  async getMatch(id: string): Promise<Match | undefined> {
+    const [match] = await db.select().from(matches).where(eq(matches.id, id));
+    return match;
+  }
+
+  async getMatchByReceiverId(receiverId: string): Promise<MatchWithParticipants | undefined> {
+    const result = await db.query.matches.findFirst({
+      where: eq(matches.receiverId, receiverId),
+      with: {
+        santa: true,
+        receiver: true,
+      },
+    });
+    return result as MatchWithParticipants | undefined;
+  }
+
+  async getAllMatches(): Promise<MatchWithParticipants[]> {
+    const result = await db.query.matches.findMany({
+      with: {
+        santa: true,
+        receiver: true,
+      },
+      orderBy: desc(matches.createdAt),
+    });
+    return result as MatchWithParticipants[];
+  }
+
+  async createMatch(insertMatch: InsertMatch): Promise<Match> {
+    const [match] = await db
+      .insert(matches)
+      .values(insertMatch)
+      .returning();
+    return match;
+  }
+
+  async completeGame(matchId: string): Promise<Match> {
+    const [match] = await db
+      .update(matches)
+      .set({ 
+        isGameCompleted: true, 
+        gameCompletedAt: new Date() 
+      })
+      .where(eq(matches.id, matchId))
+      .returning();
+    return match;
+  }
+
+  async deleteAllMatches(): Promise<void> {
+    await db.delete(matches);
+  }
+
+  // Settings operations
+  async getSettings(): Promise<AppSettings> {
+    let [settings] = await db.select().from(appSettings).where(eq(appSettings.id, 1));
+    if (!settings) {
+      [settings] = await db
+        .insert(appSettings)
+        .values({ id: 1, isRevealEnabled: false })
+        .returning();
+    }
+    return settings;
+  }
+
+  async updateSettings(isRevealEnabled: boolean): Promise<AppSettings> {
+    const [settings] = await db
+      .update(appSettings)
+      .set({ isRevealEnabled, updatedAt: new Date() })
+      .where(eq(appSettings.id, 1))
+      .returning();
+    return settings;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
