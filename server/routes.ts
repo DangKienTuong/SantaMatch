@@ -184,7 +184,22 @@ export async function registerRoutes(
   app.get("/api/my-match", isAuthenticated, async (req: any, res) => {
     try {
       const match = await storage.getMatchByReceiverId(req.session.participantId);
-      res.json(match || null);
+      
+      if (match) {
+        // User has a match
+        res.json({ status: "matched", match });
+      } else {
+        // Check if any matches exist in the system
+        const anyMatchesExist = await storage.hasAnyMatches();
+        
+        if (anyMatchesExist) {
+          // Matches exist but this user doesn't have one - they're the special gift recipient
+          res.json({ status: "special_gift", match: null });
+        } else {
+          // No matches created yet - waiting for admin
+          res.json({ status: "pending", match: null });
+        }
+      }
     } catch (error) {
       console.error("Error fetching match:", error);
       res.status(500).json({ message: "Failed to fetch match" });

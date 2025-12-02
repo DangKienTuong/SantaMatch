@@ -57,6 +57,9 @@ export interface IStorage {
 
   // Leaderboard operations
   getLeaderboardData(): Promise<LeaderboardEntry[]>;
+
+  // Check if any matches exist in the system
+  hasAnyMatches(): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -299,6 +302,12 @@ export class DatabaseStorage implements IStorage {
     leaderboardEntries.sort((a, b) => a.timeDifferenceMs - b.timeDifferenceMs);
 
     return leaderboardEntries;
+  }
+
+  // Check if any matches exist in the system
+  async hasAnyMatches(): Promise<boolean> {
+    const result = await db.select().from(matches).limit(1);
+    return result.length > 0;
   }
 }
 

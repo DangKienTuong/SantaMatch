@@ -11,8 +11,13 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { MatchWithParticipants, AppSettings } from "@shared/schema";
 import { 
   Gift, Snowflake, Shirt, Sparkles, Heart, HelpCircle, 
-  CheckCircle, XCircle, Clock, User, Mail, Building, Star, Lock, Send
+  CheckCircle, XCircle, Clock, User, Mail, Building, Star, Lock, Send, PartyPopper
 } from "lucide-react";
+
+type MatchResponse = {
+  status: "matched" | "pending" | "special_gift";
+  match: MatchWithParticipants | null;
+};
 
 export default function YourSanta() {
   const { user, isLoading: authLoading } = useAuth();
@@ -25,11 +30,14 @@ export default function YourSanta() {
     retry: false,
   });
 
-  const { data: matchData, isLoading: matchLoading } = useQuery<MatchWithParticipants | null>({
+  const { data: matchResponse, isLoading: matchLoading } = useQuery<MatchResponse>({
     queryKey: ["/api/my-match"],
     retry: false,
     enabled: !!settings?.isRevealEnabled,
   });
+
+  const matchStatus = matchResponse?.status;
+  const matchData = matchResponse?.match;
 
   const completeMutation = useMutation({
     mutationFn: async (email: string) => {
@@ -141,8 +149,48 @@ export default function YourSanta() {
     );
   }
 
-  // No match assigned
-  if (!matchData) {
+  // Special gift recipient (odd participant out)
+  if (matchStatus === "special_gift") {
+    return (
+      <div className="min-h-screen bg-background pb-24">
+        <header className="bg-gradient-to-r from-[#228B22] to-[#1a6b1a] text-white py-4 px-4 relative overflow-hidden">
+          <div className="absolute top-2 right-4 opacity-20">
+            <Snowflake className="w-6 h-6" />
+          </div>
+          <div className="absolute bottom-1 left-6 opacity-15">
+            <Snowflake className="w-5 h-5" />
+          </div>
+          <div className="max-w-md mx-auto flex items-center gap-2">
+            <Gift className="w-6 h-6" />
+            <h1 className="text-xl font-bold">Your Santa Claus</h1>
+          </div>
+        </header>
+        <main className="px-4 py-6 max-w-md mx-auto">
+          <Card className="border-t-4 border-t-[#FFD700]">
+            <CardContent className="pt-8 pb-8 text-center">
+              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-[#FFD700] to-[#DAA520] flex items-center justify-center mx-auto mb-4">
+                <PartyPopper className="w-10 h-10 text-white" />
+              </div>
+              <h2 className="text-xl font-semibold text-[#C41E3A] mb-2" data-testid="text-special-gift">
+                You have a special gift from BD/SWD
+              </h2>
+              <p className="text-muted-foreground text-sm mb-4">
+                Congratulations! You've been selected to receive a special gift from BD/SWD this Christmas.
+              </p>
+              <div className="bg-[#228B22]/10 rounded-lg p-4">
+                <p className="text-sm text-[#228B22] font-medium">
+                  No need to find your Santa Claus - your gift is already on its way!
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </main>
+      </div>
+    );
+  }
+
+  // No match assigned yet (pending)
+  if (!matchData || matchStatus === "pending") {
     return (
       <div className="min-h-screen bg-background pb-24">
         <header className="bg-gradient-to-r from-[#228B22] to-[#1a6b1a] text-white py-4 px-4 relative overflow-hidden">
