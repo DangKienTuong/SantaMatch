@@ -11,7 +11,17 @@ import {
   type UpdateProfile
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, or, ilike, inArray } from "drizzle-orm";
+
+export type ParticipantWithMatchStatus = Participant & {
+  matchStatus: 'matched' | 'unmatched';
+};
+
+export type ParticipantFilters = {
+  search?: string;
+  department?: string;
+  matchStatus?: 'matched' | 'unmatched' | 'all';
+};
 
 export interface IStorage {
   // Participant operations
@@ -19,6 +29,8 @@ export interface IStorage {
   getParticipantByEmail(email: string): Promise<Participant | undefined>;
   getParticipantByEmailAndDepartment(email: string, department: string): Promise<Participant | undefined>;
   getAllParticipants(): Promise<Participant[]>;
+  getParticipantsWithFilters(filters: ParticipantFilters): Promise<ParticipantWithMatchStatus[]>;
+  getUniqueDepartments(): Promise<string[]>;
   createParticipant(participant: InsertParticipant): Promise<Participant>;
   updateParticipant(id: string, data: UpdateProfile): Promise<Participant>;
   hasMatchForParticipant(participantId: string): Promise<boolean>;
@@ -60,6 +72,66 @@ export class DatabaseStorage implements IStorage {
 
   async getAllParticipants(): Promise<Participant[]> {
     return db.select().from(participants).orderBy(desc(participants.createdAt));
+  }
+
+  async getParticipantsWithFilters(filters: ParticipantFilters): Promise<ParticipantWithMatchStatus[]> {
+    const allMatches = await db.select().from(matches);
+    const matchedParticipantIds = new Set<string>();
+    allMatches.forEach(m => {
+      matchedParticipantIds.add(m.santaId);
+      matchedParticipantIds.add(m.receiverId);
+    });
+
+    const conditions: any[] = [];
+    
+    if (filters.search && filters.search.trim()) {
+      const searchTerm = `%${filters.search.trim()}%`;
+      conditions.push(
+        or(
+          ilike(participants.fullName, searchTerm),
+          ilike(participants.email, searchTerm)
+        )
+      );
+    }
+
+    if (filters.department && filters.department.trim()) {
+      conditions.push(eq(participants.department, filters.department));
+    }
+
+    let allParticipants: Participant[];
+    if (conditions.length > 0) {
+      allParticipants = await db
+        .select()
+        .from(participants)
+        .where(and(...conditions))
+        .orderBy(desc(participants.createdAt));
+    } else {
+      allParticipants = await db
+        .select()
+        .from(participants)
+        .orderBy(desc(participants.createdAt));
+    }
+
+    let result = allParticipants.map(p => ({
+      ...p,
+      matchStatus: matchedParticipantIds.has(p.id) ? 'matched' as const : 'unmatched' as const
+    }));
+
+    if (filters.matchStatus === 'matched') {
+      result = result.filter(p => p.matchStatus === 'matched');
+    } else if (filters.matchStatus === 'unmatched') {
+      result = result.filter(p => p.matchStatus === 'unmatched');
+    }
+
+    return result;
+  }
+
+  async getUniqueDepartments(): Promise<string[]> {
+    const result = await db
+      .selectDistinct({ department: participants.department })
+      .from(participants)
+      .orderBy(participants.department);
+    return result.map(r => r.department);
   }
 
   async createParticipant(insertParticipant: InsertParticipant): Promise<Participant> {

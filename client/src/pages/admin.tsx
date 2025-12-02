@@ -5,20 +5,62 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { AppSettings, Participant, MatchWithParticipants } from "@shared/schema";
 import { 
   Settings, Users, Gift, Shuffle, Snowflake, Trophy,
-  Clock, CheckCircle, Medal, Award, Crown, Eye, EyeOff, Loader2
+  Clock, CheckCircle, Medal, Award, Crown, Eye, EyeOff, Loader2, Search
 } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { useLocation } from "wouter";
+
+type ParticipantWithMatchStatus = Participant & {
+  matchStatus: 'matched' | 'unmatched';
+};
+
+function useDebounce<T>(value: T, delay: number): T {
+  const [debouncedValue, setDebouncedValue] = useState<T>(value);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedValue(value);
+    }, delay);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [value, delay]);
+
+  return debouncedValue;
+}
 
 export default function Admin() {
   const { user, isLoading: authLoading, isAdmin } = useAuth();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
+  
+  const [searchInput, setSearchInput] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("all");
+  const [matchStatusFilter, setMatchStatusFilter] = useState<"all" | "matched" | "unmatched">("all");
+  
+  const debouncedSearch = useDebounce(searchInput, 300);
 
   useEffect(() => {
     if (!authLoading && (!user || !isAdmin)) {
@@ -36,8 +78,40 @@ export default function Admin() {
     retry: false,
   });
 
-  const { data: participants, isLoading: participantsLoading } = useQuery<Participant[]>({
-    queryKey: ["/api/participants"],
+  const { data: departments } = useQuery<string[]>({
+    queryKey: ["/api/admin/departments"],
+    retry: false,
+  });
+
+  const { data: allParticipants } = useQuery<ParticipantWithMatchStatus[]>({
+    queryKey: ["/api/admin/participants", "", "all", "all"],
+    queryFn: async () => {
+      const response = await fetch("/api/admin/participants?matchStatus=all", { credentials: "include" });
+      if (!response.ok) {
+        throw new Error("Failed to fetch all participants");
+      }
+      return response.json();
+    },
+    retry: false,
+  });
+
+  const buildFilteredUrl = useCallback(() => {
+    const params = new URLSearchParams();
+    if (debouncedSearch) params.append("search", debouncedSearch);
+    if (departmentFilter && departmentFilter !== "all") params.append("department", departmentFilter);
+    params.append("matchStatus", matchStatusFilter);
+    return `/api/admin/participants?${params.toString()}`;
+  }, [debouncedSearch, departmentFilter, matchStatusFilter]);
+
+  const { data: filteredParticipants, isLoading: participantsLoading, isFetching: participantsFetching } = useQuery<ParticipantWithMatchStatus[]>({
+    queryKey: ["/api/admin/participants", debouncedSearch, departmentFilter, matchStatusFilter],
+    queryFn: async () => {
+      const response = await fetch(buildFilteredUrl(), { credentials: "include" });
+      if (!response.ok) {
+        throw new Error("Failed to fetch participants");
+      }
+      return response.json();
+    },
     retry: false,
   });
 
@@ -76,6 +150,7 @@ export default function Admin() {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/matches"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/participants"] });
       toast({
         title: "Matches Created!",
         description: `Successfully created ${data.matchCount} Secret Santa pairs.`,
@@ -90,9 +165,9 @@ export default function Admin() {
     },
   });
 
-  const isLoading = authLoading || settingsLoading || participantsLoading || matchesLoading;
+  const isInitialLoading = authLoading || settingsLoading || matchesLoading;
 
-  if (isLoading) {
+  if (isInitialLoading) {
     return (
       <div className="min-h-screen bg-background pb-20">
         <header className="bg-gradient-to-r from-[#FFD700] to-[#FFC000] text-[#2C3E50] py-4 px-4">
@@ -117,8 +192,8 @@ export default function Admin() {
     return null;
   }
 
-  const totalParticipants = participants?.length ?? 0;
-  const matchedParticipants = matches?.length ?? 0;
+  const totalParticipantCount = allParticipants?.length ?? 0;
+  const matchedCount = matches?.length ?? 0;
   const completedGames = matches?.filter(m => m.isGameCompleted).length ?? 0;
 
   // Get top 10 fastest completions
@@ -170,7 +245,7 @@ export default function Admin() {
                 <div>
                   <p className="text-sm text-muted-foreground">Total Participants</p>
                   <p className="text-3xl font-bold text-[#C41E3A]" data-testid="stat-participants">
-                    {totalParticipants}
+                    {totalParticipantCount}
                   </p>
                 </div>
               </div>
@@ -187,7 +262,7 @@ export default function Admin() {
                 <div>
                   <p className="text-sm text-muted-foreground">Matched Pairs</p>
                   <p className="text-3xl font-bold text-[#228B22]" data-testid="stat-matches">
-                    {matchedParticipants}
+                    {matchedCount}
                   </p>
                 </div>
               </div>
@@ -250,7 +325,7 @@ export default function Admin() {
             <Button
               className="w-full bg-[#228B22] hover:bg-[#1a6b1a] text-white py-6 font-medium"
               onClick={() => createMatchesMutation.mutate()}
-              disabled={createMatchesMutation.isPending || totalParticipants < 2}
+              disabled={createMatchesMutation.isPending || totalParticipantCount < 2}
               data-testid="button-create-matches"
             >
               {createMatchesMutation.isPending ? (
@@ -265,7 +340,7 @@ export default function Admin() {
                 </>
               )}
             </Button>
-            {totalParticipants < 2 && (
+            {totalParticipantCount < 2 && (
               <p className="text-sm text-center text-muted-foreground">
                 Need at least 2 participants to create matches
               </p>
@@ -328,72 +403,184 @@ export default function Admin() {
           </CardContent>
         </Card>
 
-        {/* All Participants */}
+        {/* Participants with Search/Filter */}
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-lg font-semibold text-foreground flex items-center gap-2">
               <Users className="w-5 h-5 text-[#C41E3A]" />
-              All Participants
+              Participants
             </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Search and filter participants
+            </p>
           </CardHeader>
-          <CardContent>
-            {participants?.length === 0 ? (
+          <CardContent className="space-y-4">
+            {/* Filters */}
+            <div className="flex flex-col sm:flex-row gap-3">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search by name or email..."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  className="pl-10"
+                  data-testid="input-search-participants"
+                />
+              </div>
+              <Select
+                value={departmentFilter}
+                onValueChange={setDepartmentFilter}
+              >
+                <SelectTrigger 
+                  className="w-full sm:w-[180px]"
+                  data-testid="select-department-filter"
+                >
+                  <SelectValue placeholder="Department" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Departments</SelectItem>
+                  {departments?.map((dept) => (
+                    <SelectItem key={dept} value={dept}>
+                      {dept}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={matchStatusFilter}
+                onValueChange={(value: "all" | "matched" | "unmatched") => setMatchStatusFilter(value)}
+              >
+                <SelectTrigger 
+                  className="w-full sm:w-[160px]"
+                  data-testid="select-match-status-filter"
+                >
+                  <SelectValue placeholder="Match Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  <SelectItem value="matched">Matched</SelectItem>
+                  <SelectItem value="unmatched">Unmatched</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Loading State */}
+            {participantsLoading || participantsFetching ? (
+              <div className="py-8 text-center text-muted-foreground">
+                <Loader2 className="w-8 h-8 mx-auto mb-3 animate-spin" />
+                <p>Loading participants...</p>
+              </div>
+            ) : filteredParticipants?.length === 0 ? (
               <div className="py-8 text-center text-muted-foreground">
                 <Users className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                <p>No participants registered yet</p>
+                <p>No participants found</p>
+                {(searchInput || departmentFilter !== "all" || matchStatusFilter !== "all") && (
+                  <p className="text-sm mt-1">Try adjusting your filters</p>
+                )}
               </div>
             ) : (
-              <div className="space-y-2">
-                {participants?.map((participant, index) => {
-                  const hasMatch = matches?.some(
-                    m => m.santaId === participant.id || m.receiverId === participant.id
-                  );
-                  const completedMatch = matches?.find(
-                    m => m.receiverId === participant.id && m.isGameCompleted
-                  );
+              <>
+                {/* Desktop Table View */}
+                <div className="hidden md:block rounded-md border" data-testid="table-participants">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Email</TableHead>
+                        <TableHead>Department</TableHead>
+                        <TableHead>Match Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredParticipants?.map((participant) => (
+                        <TableRow key={participant.id} data-testid={`row-participant-${participant.id}`}>
+                          <TableCell className="font-medium">
+                            <div className="flex items-center gap-2">
+                              <div className="w-8 h-8 rounded-full bg-[#C41E3A]/10 flex items-center justify-center text-sm font-bold text-[#C41E3A]">
+                                {participant.fullName.charAt(0)}
+                              </div>
+                              <span>{participant.fullName}</span>
+                              {participant.isAdmin && (
+                                <Badge variant="secondary" className="bg-[#FFD700]/20 text-[#b8860b]">
+                                  Admin
+                                </Badge>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {participant.email}
+                          </TableCell>
+                          <TableCell>{participant.department}</TableCell>
+                          <TableCell>
+                            {participant.matchStatus === 'matched' ? (
+                              <Badge variant="outline" className="border-[#228B22] text-[#228B22]">
+                                <CheckCircle className="w-3 h-3 mr-1" />
+                                Matched
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-muted-foreground">
+                                Unmatched
+                              </Badge>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
 
-                  return (
+                {/* Mobile List View */}
+                <div className="md:hidden space-y-2" data-testid="list-participants">
+                  {filteredParticipants?.map((participant) => (
                     <div 
                       key={participant.id}
                       className="flex items-center gap-3 p-3 bg-muted/30 rounded-lg"
-                      data-testid={`participant-${index}`}
+                      data-testid={`item-participant-${participant.id}`}
                     >
-                      <div className="w-8 h-8 rounded-full bg-[#C41E3A]/10 flex items-center justify-center text-sm font-bold text-[#C41E3A]">
+                      <div className="w-10 h-10 rounded-full bg-[#C41E3A]/10 flex items-center justify-center text-sm font-bold text-[#C41E3A]">
                         {participant.fullName.charAt(0)}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium text-foreground truncate">
-                          {participant.fullName}
-                        </p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="font-medium text-foreground truncate">
+                            {participant.fullName}
+                          </p>
+                          {participant.isAdmin && (
+                            <Badge variant="secondary" className="bg-[#FFD700]/20 text-[#b8860b]">
+                              Admin
+                            </Badge>
+                          )}
+                        </div>
                         <p className="text-xs text-muted-foreground truncate">
-                          {participant.email} • {participant.department}
+                          {participant.email}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {participant.department}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
-                        {participant.isAdmin && (
-                          <Badge variant="secondary" className="bg-[#FFD700]/20 text-[#b8860b]">
-                            Admin
-                          </Badge>
-                        )}
-                        {completedMatch ? (
-                          <Badge className="bg-[#34C759]/10 text-[#34C759]">
-                            <CheckCircle className="w-3 h-3 mr-1" />
-                            Found
-                          </Badge>
-                        ) : hasMatch ? (
+                      <div className="flex-shrink-0">
+                        {participant.matchStatus === 'matched' ? (
                           <Badge variant="outline" className="border-[#228B22] text-[#228B22]">
+                            <CheckCircle className="w-3 h-3 mr-1" />
                             Matched
                           </Badge>
                         ) : (
                           <Badge variant="outline" className="text-muted-foreground">
-                            Waiting
+                            Unmatched
                           </Badge>
                         )}
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                  ))}
+                </div>
+              </>
+            )}
+            
+            {/* Result count */}
+            {!participantsLoading && !participantsFetching && filteredParticipants && filteredParticipants.length > 0 && (
+              <p className="text-sm text-muted-foreground text-center pt-2">
+                Showing {filteredParticipants.length} participant{filteredParticipants.length !== 1 ? 's' : ''}
+              </p>
             )}
           </CardContent>
         </Card>

@@ -232,6 +232,38 @@ export async function registerRoutes(
 
   // ==================== ADMIN ROUTES ====================
 
+  // Get participants with filters (admin only)
+  app.get("/api/admin/participants", isAdmin, async (req, res) => {
+    try {
+      const { search, department, matchStatus } = req.query;
+      
+      const filters = {
+        search: typeof search === 'string' ? search : undefined,
+        department: typeof department === 'string' ? department : undefined,
+        matchStatus: typeof matchStatus === 'string' && ['matched', 'unmatched', 'all'].includes(matchStatus)
+          ? matchStatus as 'matched' | 'unmatched' | 'all'
+          : 'all' as const,
+      };
+
+      const participants = await storage.getParticipantsWithFilters(filters);
+      res.json(participants);
+    } catch (error) {
+      console.error("Error fetching participants:", error);
+      res.status(500).json({ message: "Failed to fetch participants" });
+    }
+  });
+
+  // Get unique departments (admin only)
+  app.get("/api/admin/departments", isAdmin, async (req, res) => {
+    try {
+      const departments = await storage.getUniqueDepartments();
+      res.json(departments);
+    } catch (error) {
+      console.error("Error fetching departments:", error);
+      res.status(500).json({ message: "Failed to fetch departments" });
+    }
+  });
+
   // Get all matches (admin only)
   app.get("/api/matches", isAdmin, async (req, res) => {
     try {
