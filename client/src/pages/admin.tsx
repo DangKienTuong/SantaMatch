@@ -26,9 +26,9 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { AppSettings, Participant, MatchWithParticipants } from "@shared/schema";
 import { 
   Settings, Users, Gift, Shuffle, Snowflake, Trophy,
-  Clock, CheckCircle, Medal, Award, Crown, Eye, EyeOff, Loader2, Search
+  Clock, CheckCircle, Medal, Award, Crown, Eye, EyeOff, Loader2, Search, Download
 } from "lucide-react";
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useLocation } from "wouter";
 
 type ParticipantWithMatchStatus = Participant & {
@@ -59,8 +59,68 @@ export default function Admin() {
   const [searchInput, setSearchInput] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("all");
   const [matchStatusFilter, setMatchStatusFilter] = useState<"all" | "matched" | "unmatched">("all");
+  const [exportingParticipants, setExportingParticipants] = useState(false);
+  const [exportingMatches, setExportingMatches] = useState(false);
   
   const debouncedSearch = useDebounce(searchInput, 300);
+
+  const handleExportParticipants = async () => {
+    setExportingParticipants(true);
+    try {
+      const response = await fetch("/api/admin/export/participants", { credentials: "include" });
+      if (!response.ok) throw new Error("Export failed");
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `participants_${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      toast({
+        title: "Export Successful",
+        description: "Participants data has been downloaded.",
+      });
+    } catch (error) {
+      toast({
+        title: "Export Failed",
+        description: "Could not export participants data.",
+        variant: "destructive",
+      });
+    } finally {
+      setExportingParticipants(false);
+    }
+  };
+
+  const handleExportMatches = async () => {
+    setExportingMatches(true);
+    try {
+      const response = await fetch("/api/admin/export/matches", { credentials: "include" });
+      if (!response.ok) throw new Error("Export failed");
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `matches_${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      toast({
+        title: "Export Successful",
+        description: "Matches data has been downloaded.",
+      });
+    } catch (error) {
+      toast({
+        title: "Export Failed",
+        description: "Could not export matches data.",
+        variant: "destructive",
+      });
+    } finally {
+      setExportingMatches(false);
+    }
+  };
 
   useEffect(() => {
     if (!authLoading && (!user || !isAdmin)) {
@@ -343,6 +403,66 @@ export default function Admin() {
             {totalParticipantCount < 2 && (
               <p className="text-sm text-center text-muted-foreground">
                 Need at least 2 participants to create matches
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Export Data */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-lg font-semibold text-foreground flex items-center gap-2">
+              <Download className="w-5 h-5 text-[#228B22]" />
+              Export Data
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Download participant and matching data as CSV files
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={handleExportParticipants}
+                disabled={exportingParticipants || totalParticipantCount === 0}
+                data-testid="button-export-participants"
+              >
+                {exportingParticipants ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Exporting...
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4 mr-2" />
+                    Export Participants
+                  </>
+                )}
+              </Button>
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={handleExportMatches}
+                disabled={exportingMatches || matchedCount === 0}
+                data-testid="button-export-matches"
+              >
+                {exportingMatches ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Exporting...
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4 mr-2" />
+                    Export Matches
+                  </>
+                )}
+              </Button>
+            </div>
+            {totalParticipantCount === 0 && (
+              <p className="text-sm text-center text-muted-foreground">
+                No data to export yet
               </p>
             )}
           </CardContent>

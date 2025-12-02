@@ -342,5 +342,113 @@ export async function registerRoutes(
     }
   });
 
+  // Helper function to escape CSV values (handles commas, quotes, newlines)
+  const escapeCSVValue = (value: string | null | undefined): string => {
+    if (value === null || value === undefined) return "";
+    const str = String(value);
+    if (str.includes(",") || str.includes('"') || str.includes("\n") || str.includes("\r")) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+
+  // Format date for CSV
+  const formatDateForCSV = (date: Date | null | undefined): string => {
+    if (!date) return "";
+    return new Date(date).toISOString();
+  };
+
+  // Export participants as CSV (admin only)
+  app.get("/api/admin/export/participants", isAdmin, async (req, res) => {
+    try {
+      const participants = await storage.getAllParticipants();
+      
+      // CSV headers
+      const headers = ["Email", "Full Name", "Department", "Outfit Description", "Features", "Hobbies", "Created At"];
+      
+      // Build CSV rows
+      const rows = participants.map(p => [
+        escapeCSVValue(p.email),
+        escapeCSVValue(p.fullName),
+        escapeCSVValue(p.department),
+        escapeCSVValue(p.outfitDescription),
+        escapeCSVValue(p.distinguishingFeatures),
+        escapeCSVValue(p.hobbies),
+        formatDateForCSV(p.createdAt)
+      ].join(","));
+      
+      // Combine headers and rows
+      const csvContent = [headers.join(","), ...rows].join("\n");
+      
+      // Generate filename with timestamp
+      const timestamp = new Date().toISOString().split("T")[0];
+      const filename = `participants_${timestamp}.csv`;
+      
+      // Set headers for file download
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.send(csvContent);
+    } catch (error) {
+      console.error("Error exporting participants:", error);
+      res.status(500).json({ message: "Failed to export participants" });
+    }
+  });
+
+  // Export matches as CSV (admin only)
+  app.get("/api/admin/export/matches", isAdmin, async (req, res) => {
+    try {
+      const matches = await storage.getAllMatches();
+      
+      // CSV headers
+      const headers = [
+        "Santa Email", "Santa Name", "Receiver Email", "Receiver Name",
+        "Match Created At", "Santa Completed", "Receiver Completed",
+        "Santa Completed At", "Receiver Completed At"
+      ];
+      
+      // Create a map to track completion status for each participant as receiver
+      const receiverCompletionMap = new Map<string, { completed: boolean; completedAt: Date | null }>();
+      matches.forEach(m => {
+        receiverCompletionMap.set(m.receiverId, {
+          completed: m.isGameCompleted,
+          completedAt: m.gameCompletedAt
+        });
+      });
+      
+      // Build CSV rows
+      const rows = matches.map(m => {
+        // Santa completion: when the santa (as receiver in another match) completed their game
+        const santaAsReceiver = receiverCompletionMap.get(m.santaId);
+        
+        return [
+          escapeCSVValue(m.santa.email),
+          escapeCSVValue(m.santa.fullName),
+          escapeCSVValue(m.receiver.email),
+          escapeCSVValue(m.receiver.fullName),
+          formatDateForCSV(m.createdAt),
+          santaAsReceiver?.completed ? "Yes" : "No",
+          m.isGameCompleted ? "Yes" : "No",
+          formatDateForCSV(santaAsReceiver?.completedAt),
+          formatDateForCSV(m.gameCompletedAt)
+        ].join(",");
+      });
+      
+      // Combine headers and rows
+      const csvContent = [headers.join(","), ...rows].join("\n");
+      
+      // Generate filename with timestamp
+      const timestamp = new Date().toISOString().split("T")[0];
+      const filename = `matches_${timestamp}.csv`;
+      
+      // Set headers for file download
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.send(csvContent);
+    } catch (error) {
+      console.error("Error exporting matches:", error);
+      res.status(500).json({ message: "Failed to export matches" });
+    }
+  });
+
   return httpServer;
 }

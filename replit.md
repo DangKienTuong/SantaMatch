@@ -31,9 +31,10 @@ A mobile-friendly Christmas event web application for Bosch Digital BD/SWD Chris
 │   │   │   ├── landing.tsx      # Landing page for unauthenticated users
 │   │   │   ├── register.tsx     # User registration form
 │   │   │   ├── login.tsx        # User login form
-│   │   │   ├── home.tsx         # User profile page
+│   │   │   ├── home.tsx         # User profile page (with edit capability)
 │   │   │   ├── your-santa.tsx   # Secret Santa game page
-│   │   │   ├── admin.tsx        # Admin dashboard
+│   │   │   ├── leaderboard.tsx  # Public leaderboard page
+│   │   │   ├── admin.tsx        # Admin dashboard with search/filter/export
 │   │   │   └── not-found.tsx    # 404 page
 │   │   ├── App.tsx              # Main app with routing
 │   │   └── index.css            # Global styles
@@ -59,11 +60,15 @@ A mobile-friendly Christmas event web application for Bosch Digital BD/SWD Chris
 1. **User Registration** - Email, full name, department, outfit description, distinguishing features, hobbies
 2. **Login** - Email + department combination authentication
 3. **24-hour Session** - Auto-login after signup with session persistence
-4. **Profile View** - Display registered user information
-5. **Your Santa Tab** - Admin-controlled visibility, shows partner's clues (outfit, features, hobbies)
-6. **Email Verification Game** - Guess partner's email from multiple choices to reveal their identity
-7. **Admin Dashboard** - Total participants, matching status, top 10 fastest completions
-8. **Admin Controls** - Toggle reveal status, create random matches
+4. **Profile View** - Display registered user information with edit capability (before matching)
+5. **Profile Editing** - Users can update outfit, features, and hobbies before being matched
+6. **Your Santa Tab** - Admin-controlled visibility, shows partner's clues (outfit, features, hobbies)
+7. **Email Verification Game** - Guess partner's email from multiple choices to reveal their identity
+8. **Public Leaderboard** - Shows all successful matches with completion times visible to all authenticated users
+9. **Admin Dashboard** - Total participants, matching status, top 10 fastest completions
+10. **Admin Controls** - Toggle reveal status, create random matches
+11. **Admin Search/Filter** - Search participants by name/email, filter by department and match status
+12. **CSV Export** - Bulk export participants and matches data for event organizers
 
 ## API Endpoints
 ### Authentication
@@ -74,16 +79,22 @@ A mobile-friendly Christmas event web application for Bosch Digital BD/SWD Chris
 
 ### Participant
 - `GET /api/participants` - Get all participants (authenticated)
+- `PUT /api/profile` - Update current user's profile (outfit, features, hobbies)
 
 ### Matches
 - `GET /api/my-match` - Get current user's match (receiver's perspective)
 - `POST /api/complete-game` - Complete the email guessing game
+- `GET /api/leaderboard` - Get public leaderboard of completed matches
 
 ### Settings
 - `GET /api/settings` - Get app settings
 
 ### Admin
 - `GET /api/matches` - Get all matches (admin only)
+- `GET /api/admin/participants` - Get participants with search/filter (admin only)
+- `GET /api/admin/departments` - Get list of unique departments (admin only)
+- `GET /api/admin/export/participants` - Export participants as CSV (admin only)
+- `GET /api/admin/export/matches` - Export matches as CSV (admin only)
 - `POST /api/admin/toggle-reveal` - Toggle reveal status
 - `POST /api/admin/create-matches` - Create random Secret Santa pairs
 
