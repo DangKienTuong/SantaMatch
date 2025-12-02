@@ -76,6 +76,14 @@ export const loginSchema = z.object({
   department: z.string().min(1, "Department is required"),
 });
 
+export const updateProfileSchema = z.object({
+  outfit: z.string().optional(),
+  features: z.string().optional(),
+  hobbies: z.string().optional(),
+});
+
+export type UpdateProfile = z.infer<typeof updateProfileSchema>;
+
 export const insertMatchSchema = createInsertSchema(matches).omit({
   id: true,
   isGameCompleted: true,

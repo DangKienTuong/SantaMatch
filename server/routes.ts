@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
 import { storage } from "./storage";
-import { insertParticipantSchema, loginSchema } from "@shared/schema";
+import { insertParticipantSchema, loginSchema, updateProfileSchema } from "@shared/schema";
 import { z } from "zod";
 
 // Session type extension
@@ -143,6 +143,29 @@ export async function registerRoutes(
   });
 
   // ==================== PARTICIPANT ROUTES ====================
+
+  // Update profile (outfit, features, hobbies only)
+  app.put("/api/profile", isAuthenticated, async (req: any, res) => {
+    try {
+      const data = updateProfileSchema.parse(req.body);
+      
+      // Check if user has been matched
+      const hasMatch = await storage.hasMatchForParticipant(req.session.participantId);
+      if (hasMatch) {
+        return res.status(400).json({ message: "Cannot edit profile after matching has begun" });
+      }
+
+      // Update participant
+      const participant = await storage.updateParticipant(req.session.participantId, data);
+      res.json(participant);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0].message });
+      }
+      console.error("Error updating profile:", error);
+      res.status(500).json({ message: "Failed to update profile" });
+    }
+  });
 
   // Get all participants (for email game options)
   app.get("/api/participants", isAuthenticated, async (req, res) => {

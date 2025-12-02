@@ -7,7 +7,8 @@ import {
   type Match,
   type InsertMatch,
   type AppSettings,
-  type MatchWithParticipants
+  type MatchWithParticipants,
+  type UpdateProfile
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc } from "drizzle-orm";
@@ -19,6 +20,8 @@ export interface IStorage {
   getParticipantByEmailAndDepartment(email: string, department: string): Promise<Participant | undefined>;
   getAllParticipants(): Promise<Participant[]>;
   createParticipant(participant: InsertParticipant): Promise<Participant>;
+  updateParticipant(id: string, data: UpdateProfile): Promise<Participant>;
+  hasMatchForParticipant(participantId: string): Promise<boolean>;
   
   // Match operations
   getMatch(id: string): Promise<Match | undefined>;
@@ -68,6 +71,25 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return participant;
+  }
+
+  async updateParticipant(id: string, data: UpdateProfile): Promise<Participant> {
+    const updateData: Partial<Participant> = {};
+    if (data.outfit !== undefined) updateData.outfitDescription = data.outfit;
+    if (data.features !== undefined) updateData.distinguishingFeatures = data.features;
+    if (data.hobbies !== undefined) updateData.hobbies = data.hobbies;
+
+    const [participant] = await db
+      .update(participants)
+      .set(updateData)
+      .where(eq(participants.id, id))
+      .returning();
+    return participant;
+  }
+
+  async hasMatchForParticipant(participantId: string): Promise<boolean> {
+    const match = await db.select().from(matches).where(eq(matches.receiverId, participantId)).limit(1);
+    return match.length > 0;
   }
 
   // Match operations

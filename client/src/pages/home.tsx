@@ -1,19 +1,95 @@
+import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { User, Mail, Building, Shirt, Sparkles, Heart, LogOut, Gift, Snowflake, CheckCircle } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import type { AppSettings } from "@shared/schema";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { User, Mail, Building, Shirt, Sparkles, Heart, LogOut, Gift, Snowflake, CheckCircle, Pencil } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import type { AppSettings, MatchWithParticipants } from "@shared/schema";
+
+const editProfileSchema = z.object({
+  outfit: z.string().min(1, "Outfit description is required"),
+  features: z.string().min(1, "Distinguishing features is required"),
+  hobbies: z.string().min(1, "Hobbies is required"),
+});
+
+type EditProfileFormData = z.infer<typeof editProfileSchema>;
 
 export default function Home() {
-  const { user, isLoading, logout } = useAuth();
+  const { user, isLoading, logout, refetch } = useAuth();
+  const { toast } = useToast();
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
 
   const { data: settings } = useQuery<AppSettings>({
     queryKey: ["/api/settings"],
     retry: false,
   });
+
+  const { data: myMatch } = useQuery<MatchWithParticipants | null>({
+    queryKey: ["/api/my-match"],
+    retry: false,
+  });
+
+  const isMatched = !!myMatch;
+
+  const form = useForm<EditProfileFormData>({
+    resolver: zodResolver(editProfileSchema),
+    defaultValues: {
+      outfit: user?.outfitDescription || "",
+      features: user?.distinguishingFeatures || "",
+      hobbies: user?.hobbies || "",
+    },
+  });
+
+  const updateProfileMutation = useMutation({
+    mutationFn: async (data: EditProfileFormData) => {
+      const res = await apiRequest("PUT", "/api/profile", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Profile updated",
+        description: "Your profile has been updated successfully.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      refetch();
+      setIsEditDialogOpen(false);
+    },
+    onError: (error: Error) => {
+      const message = error.message.includes(":")
+        ? JSON.parse(error.message.split(": ").slice(1).join(": "))?.message || error.message
+        : error.message;
+      toast({
+        title: "Error",
+        description: message || "Failed to update profile",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleEditProfile = () => {
+    if (user) {
+      form.reset({
+        outfit: user.outfitDescription,
+        features: user.distinguishingFeatures,
+        hobbies: user.hobbies,
+      });
+    }
+    setIsEditDialogOpen(true);
+  };
+
+  const onSubmit = (data: EditProfileFormData) => {
+    updateProfileMutation.mutate(data);
+  };
 
   const handleLogout = async () => {
     try {
@@ -152,11 +228,21 @@ export default function Home() {
 
         {/* Event Details Card */}
         <Card>
-          <CardHeader className="pb-3">
+          <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
             <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
               <Gift className="w-4 h-4 text-[#FFD700]" />
               Event Details
             </CardTitle>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleEditProfile}
+              disabled={isMatched}
+              title={isMatched ? "Cannot edit after matching has begun" : "Edit profile"}
+              data-testid="button-edit-profile"
+            >
+              <Pencil className="w-4 h-4" />
+            </Button>
           </CardHeader>
           <CardContent className="space-y-4">
             {/* Outfit */}
@@ -193,7 +279,112 @@ export default function Home() {
             </div>
           </CardContent>
         </Card>
+
+        {isMatched && (
+          <p className="text-xs text-center text-muted-foreground">
+            Profile editing is disabled after matching has begun.
+          </p>
+        )}
       </main>
+
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto" data-testid="dialog-edit-profile">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="w-4 h-4 text-[#C41E3A]" />
+              Edit Profile
+            </DialogTitle>
+            <DialogDescription>
+              Update your outfit, features, and hobbies for the event.
+            </DialogDescription>
+          </DialogHeader>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <FormField
+                control={form.control}
+                name="outfit"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="flex items-center gap-2">
+                      <Shirt className="w-4 h-4 text-[#C41E3A]" />
+                      Outfit Description
+                    </FormLabel>
+                    <FormControl>
+                      <Textarea
+                        placeholder="Describe your outfit..."
+                        className="min-h-[80px] resize-none"
+                        data-testid="input-outfit"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="features"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#FFD700]" />
+                      Distinguishing Features
+                    </FormLabel>
+                    <FormControl>
+                      <Textarea
+                        placeholder="Describe your distinguishing features..."
+                        className="min-h-[80px] resize-none"
+                        data-testid="input-features"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="hobbies"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="flex items-center gap-2">
+                      <Heart className="w-4 h-4 text-[#228B22]" />
+                      Hobbies
+                    </FormLabel>
+                    <FormControl>
+                      <Textarea
+                        placeholder="Describe your hobbies..."
+                        className="min-h-[80px] resize-none"
+                        data-testid="input-hobbies"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <DialogFooter className="gap-2 sm:gap-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsEditDialogOpen(false)}
+                  data-testid="button-cancel-edit"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={updateProfileMutation.isPending}
+                  className="bg-[#C41E3A] hover:bg-[#8B0000]"
+                  data-testid="button-save-profile"
+                >
+                  {updateProfileMutation.isPending ? "Saving..." : "Save Changes"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

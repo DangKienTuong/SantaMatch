@@ -4,7 +4,7 @@ import type { Participant } from "@shared/schema";
 export function useAuth() {
   const queryClient = useQueryClient();
   
-  const { data: user, isLoading, error } = useQuery<Participant | null>({
+  const { data: user, isLoading, error, refetch } = useQuery<Participant | null>({
     queryKey: ["/api/auth/user"],
     retry: false,
   });
@@ -20,5 +20,6 @@ export function useAuth() {
     isAuthenticated: !!user,
     isAdmin: user?.isAdmin ?? false,
     logout,
+    refetch,
   };
 }
