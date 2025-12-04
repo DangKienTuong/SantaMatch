@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Gift, Snowflake, TreePine, Star, Users } from "lucide-react";
+import { Gift, Snowflake, Star } from "lucide-react";
 import { Link } from "wouter";
+import posterImage from "@assets/Image_(1)_1764841737771.png";
 
 export default function Landing() {
   return (
@@ -34,68 +34,14 @@ export default function Landing() {
 
       {/* Main content */}
       <main className="flex-1 px-4 py-6 max-w-md mx-auto w-full">
-        {/* Welcome Card */}
-        <Card className="mb-6 border-t-4 border-t-[#FFD700]">
-          <CardContent className="pt-6 text-center">
-            <div className="flex justify-center mb-4">
-              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#228B22] to-[#1a6b1a] flex items-center justify-center">
-                <TreePine className="w-8 h-8 text-white" />
-              </div>
-            </div>
-            <h2 className="text-xl font-semibold mb-2 text-foreground">
-              Welcome to Secret Santa!
-            </h2>
-            <p className="text-muted-foreground text-sm leading-relaxed mb-4">
-              Join us for a fun gift-giving experience! Sign up to participate 
-              in our company-wide Secret Santa event and spread the holiday cheer.
-            </p>
-            <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
-              <Users className="w-4 h-4" />
-              <span>Find your Secret Santa partner!</span>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* How it works */}
-        <div className="mb-8">
-          <h3 className="text-lg font-semibold mb-4 text-center text-foreground">
-            How It Works
-          </h3>
-          <div className="space-y-3">
-            <div className="flex gap-3 items-start">
-              <div className="w-8 h-8 rounded-full bg-[#C41E3A] text-white flex items-center justify-center text-sm font-bold flex-shrink-0">
-                1
-              </div>
-              <div>
-                <p className="font-medium text-foreground">Sign Up</p>
-                <p className="text-sm text-muted-foreground">
-                  Register with your details and outfit description
-                </p>
-              </div>
-            </div>
-            <div className="flex gap-3 items-start">
-              <div className="w-8 h-8 rounded-full bg-[#228B22] text-white flex items-center justify-center text-sm font-bold flex-shrink-0">
-                2
-              </div>
-              <div>
-                <p className="font-medium text-foreground">Get Matched</p>
-                <p className="text-sm text-muted-foreground">
-                  Admin will pair you with your Secret Santa partner
-                </p>
-              </div>
-            </div>
-            <div className="flex gap-3 items-start">
-              <div className="w-8 h-8 rounded-full bg-[#FFD700] text-[#2C3E50] flex items-center justify-center text-sm font-bold flex-shrink-0">
-                3
-              </div>
-              <div>
-                <p className="font-medium text-foreground">Find Your Partner</p>
-                <p className="text-sm text-muted-foreground">
-                  Use the clues to guess who your Santa is!
-                </p>
-              </div>
-            </div>
-          </div>
+        {/* Event Poster */}
+        <div className="mb-6">
+          <img 
+            src={posterImage} 
+            alt="BD/SWD Engage Xmas - December 10, 3:00-5:30 PM at Etown 3 Floor 3" 
+            className="w-full rounded-lg shadow-lg"
+            data-testid="img-event-poster"
+          />
         </div>
 
         {/* Action buttons */}
