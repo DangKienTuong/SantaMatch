@@ -10,8 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { MatchWithParticipants, AppSettings } from "@shared/schema";
 import { 
-  Gift, Snowflake, Shirt, Sparkles, Heart, HelpCircle, 
-  CheckCircle, XCircle, Clock, User, Mail, Building, Star, Lock, Send, PartyPopper
+  Gift, Snowflake, Sparkles, HelpCircle, 
+  CheckCircle, XCircle, Clock, User, Hash, Star, Lock, Send, PartyPopper
 } from "lucide-react";
 
 type MatchResponse = {
@@ -22,7 +22,7 @@ type MatchResponse = {
 export default function YourSanta() {
   const { user, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
-  const [emailGuess, setEmailGuess] = useState("");
+  const [codeGuess, setCodeGuess] = useState("");
   const [isWrong, setIsWrong] = useState(false);
 
   const { data: settings, isLoading: settingsLoading } = useQuery<AppSettings>({
@@ -40,8 +40,8 @@ export default function YourSanta() {
   const matchData = matchResponse?.match;
 
   const completeMutation = useMutation({
-    mutationFn: async (email: string) => {
-      const response = await apiRequest("POST", "/api/complete-game", { email });
+    mutationFn: async (code: string) => {
+      const response = await apiRequest("POST", "/api/complete-game", { code });
       return response.json();
     },
     onSuccess: (data) => {
@@ -62,21 +62,21 @@ export default function YourSanta() {
     },
   });
 
-  const handleEmailSubmit = (e: React.FormEvent) => {
+  const handleCodeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (matchData?.isGameCompleted || !emailGuess.trim()) return;
+    if (matchData?.isGameCompleted || !codeGuess.trim()) return;
     
-    const normalizedGuess = emailGuess.trim().toLowerCase();
-    const normalizedSantaEmail = matchData?.santa.email.toLowerCase();
+    const normalizedGuess = codeGuess.trim().toUpperCase();
+    const normalizedSantaCode = matchData?.santa.code.toUpperCase();
     
-    if (normalizedGuess === normalizedSantaEmail) {
+    if (normalizedGuess === normalizedSantaCode) {
       setIsWrong(false);
       completeMutation.mutate(normalizedGuess);
     } else {
       setIsWrong(true);
       toast({
         title: "Wrong guess!",
-        description: "That's not your Secret Santa's email. Try again!",
+        description: "That's not your Secret Santa's code. Try again!",
         variant: "destructive",
       });
       setTimeout(() => {
@@ -275,28 +275,18 @@ export default function YourSanta() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="text-center p-4 bg-[#C41E3A]/5 rounded-lg">
-                  <p className="text-2xl font-bold text-[#C41E3A]" data-testid="text-santa-name">
-                    {santa.fullName}
+                  <p className="text-2xl font-bold text-[#C41E3A]" data-testid="text-santa-code">
+                    {santa.code}
                   </p>
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#C41E3A]/10 flex items-center justify-center flex-shrink-0">
-                    <Mail className="w-4 h-4 text-[#C41E3A]" />
+                  <div className="w-8 h-8 rounded-full bg-[#FFD700]/10 flex items-center justify-center flex-shrink-0">
+                    <Sparkles className="w-4 h-4 text-[#FFD700]" />
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">Email</p>
-                    <p className="text-sm text-foreground" data-testid="text-santa-email">{santa.email}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#228B22]/10 flex items-center justify-center flex-shrink-0">
-                    <Building className="w-4 h-4 text-[#228B22]" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Department</p>
-                    <p className="text-sm text-foreground" data-testid="text-santa-department">{santa.department}</p>
+                    <p className="text-xs text-muted-foreground">Distinguishing Features</p>
+                    <p className="text-sm text-foreground" data-testid="text-santa-features">{santa.distinguishingFeatures}</p>
                   </div>
                 </div>
               </CardContent>
@@ -304,7 +294,7 @@ export default function YourSanta() {
           </>
         ) : (
           <>
-            {/* Game state - Show clues and email options */}
+            {/* Game state - Show clues and code input */}
             <Card className="border-t-4 border-t-[#FFD700]">
               <CardContent className="pt-6 text-center">
                 <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#C41E3A] to-[#8B0000] flex items-center justify-center mx-auto mb-4">
@@ -314,7 +304,7 @@ export default function YourSanta() {
                   Find Your Secret Santa!
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  Use the clues below to guess who your Santa is.
+                  Use the clue below to guess who your Santa is.
                 </p>
               </CardContent>
             </Card>
@@ -324,20 +314,10 @@ export default function YourSanta() {
               <CardHeader className="pb-3">
                 <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
                   <Gift className="w-4 h-4 text-[#FFD700]" />
-                  Santa's Clues
+                  Santa's Clue
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#C41E3A]/10 flex items-center justify-center flex-shrink-0">
-                    <Shirt className="w-4 h-4 text-[#C41E3A]" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Outfit Description</p>
-                    <p className="text-sm text-foreground" data-testid="text-clue-outfit">{santa.outfitDescription}</p>
-                  </div>
-                </div>
-
                 <div className="flex items-start gap-3">
                   <div className="w-8 h-8 rounded-full bg-[#FFD700]/10 flex items-center justify-center flex-shrink-0">
                     <Sparkles className="w-4 h-4 text-[#FFD700]" />
@@ -347,45 +327,35 @@ export default function YourSanta() {
                     <p className="text-sm text-foreground" data-testid="text-clue-features">{santa.distinguishingFeatures}</p>
                   </div>
                 </div>
-
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#228B22]/10 flex items-center justify-center flex-shrink-0">
-                    <Heart className="w-4 h-4 text-[#228B22]" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Hobbies</p>
-                    <p className="text-sm text-foreground" data-testid="text-clue-hobbies">{santa.hobbies}</p>
-                  </div>
-                </div>
               </CardContent>
             </Card>
 
-            {/* Email Input */}
+            {/* Code Input */}
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-                  <Mail className="w-4 h-4 text-[#C41E3A]" />
+                  <Hash className="w-4 h-4 text-[#C41E3A]" />
                   Who Is Your Santa?
                 </CardTitle>
                 <p className="text-sm text-muted-foreground">
-                  Enter your Secret Santa's email based on the clues above
+                  Enter your Secret Santa's code based on the clue above
                 </p>
               </CardHeader>
               <CardContent>
-                <form onSubmit={handleEmailSubmit} className="space-y-4">
+                <form onSubmit={handleCodeSubmit} className="space-y-4">
                   <div className="relative">
                     <Input
-                      type="email"
-                      placeholder="Enter your Santa's email..."
-                      value={emailGuess}
-                      onChange={(e) => setEmailGuess(e.target.value)}
+                      type="text"
+                      placeholder="Enter your Santa's code..."
+                      value={codeGuess}
+                      onChange={(e) => setCodeGuess(e.target.value)}
                       className={`pr-10 transition-all duration-300 ${
                         isWrong
                           ? "border-red-500 focus-visible:ring-red-500"
                           : ""
                       }`}
                       disabled={completeMutation.isPending}
-                      data-testid="input-email-guess"
+                      data-testid="input-code-guess"
                     />
                     {isWrong && (
                       <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
@@ -396,7 +366,7 @@ export default function YourSanta() {
                   <Button
                     type="submit"
                     className="w-full bg-[#C41E3A] hover:bg-[#a31830] text-white py-6"
-                    disabled={completeMutation.isPending || !emailGuess.trim()}
+                    disabled={completeMutation.isPending || !codeGuess.trim()}
                     data-testid="button-submit-guess"
                   >
                     {completeMutation.isPending ? (

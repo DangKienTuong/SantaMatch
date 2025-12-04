@@ -18,12 +18,8 @@ export const sessions = pgTable(
 // Participants table - stores all event participants
 export const participants = pgTable("participants", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  email: varchar("email").notNull().unique(),
-  fullName: varchar("full_name").notNull(),
-  department: varchar("department").notNull(),
-  outfitDescription: text("outfit_description").notNull(),
+  code: varchar("code").notNull().unique(),
   distinguishingFeatures: text("distinguishing_features").notNull(),
-  hobbies: text("hobbies").notNull(),
   isAdmin: boolean("is_admin").default(false).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
@@ -72,14 +68,11 @@ export const insertParticipantSchema = createInsertSchema(participants).omit({
 });
 
 export const loginSchema = z.object({
-  email: z.string().min(1, "Email is required"),
-  department: z.string().min(1, "Department is required"),
+  code: z.string().min(1, "Code is required"),
 });
 
 export const updateProfileSchema = z.object({
-  outfit: z.string().optional(),
   features: z.string().optional(),
-  hobbies: z.string().optional(),
 });
 
 export type UpdateProfile = z.infer<typeof updateProfileSchema>;

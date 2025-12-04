@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { User, Mail, Building, Shirt, Sparkles, Heart, LogOut, Gift, Snowflake, CheckCircle, Pencil } from "lucide-react";
+import { User, Hash, Sparkles, LogOut, Gift, Snowflake, CheckCircle, Pencil } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -17,9 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import type { AppSettings, MatchWithParticipants } from "@shared/schema";
 
 const editProfileSchema = z.object({
-  outfit: z.string().min(1, "Outfit description is required"),
   features: z.string().min(1, "Distinguishing features is required"),
-  hobbies: z.string().min(1, "Hobbies is required"),
 });
 
 type EditProfileFormData = z.infer<typeof editProfileSchema>;
@@ -44,9 +42,7 @@ export default function Home() {
   const form = useForm<EditProfileFormData>({
     resolver: zodResolver(editProfileSchema),
     defaultValues: {
-      outfit: user?.outfitDescription || "",
       features: user?.distinguishingFeatures || "",
-      hobbies: user?.hobbies || "",
     },
   });
 
@@ -79,9 +75,7 @@ export default function Home() {
   const handleEditProfile = () => {
     if (user) {
       form.reset({
-        outfit: user.outfitDescription,
         features: user.distinguishingFeatures,
-        hobbies: user.hobbies,
       });
     }
     setIsEditDialogOpen(true);
@@ -168,12 +162,12 @@ export default function Home() {
               </div>
             </div>
             <h2 className="text-xl font-semibold text-center text-foreground mb-1" data-testid="text-username">
-              {user.fullName}
+              {user.code}
             </h2>
             <div className="flex items-center justify-center gap-2 mb-4">
               <Badge variant="secondary" className="bg-[#228B22]/10 text-[#228B22] border-[#228B22]/20">
                 <CheckCircle className="w-3 h-3 mr-1" />
-                Registered
+                Checked In
               </Badge>
               {user.isAdmin && (
                 <Badge className="bg-[#FFD700] text-[#2C3E50]">
@@ -202,25 +196,14 @@ export default function Home() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {/* Email */}
+            {/* Code */}
             <div className="flex items-start gap-3">
               <div className="w-8 h-8 rounded-full bg-[#C41E3A]/10 flex items-center justify-center flex-shrink-0">
-                <Mail className="w-4 h-4 text-[#C41E3A]" />
+                <Hash className="w-4 h-4 text-[#C41E3A]" />
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Email</p>
-                <p className="text-sm text-foreground" data-testid="text-email">{user.email}</p>
-              </div>
-            </div>
-
-            {/* Department */}
-            <div className="flex items-start gap-3">
-              <div className="w-8 h-8 rounded-full bg-[#228B22]/10 flex items-center justify-center flex-shrink-0">
-                <Building className="w-4 h-4 text-[#228B22]" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Department</p>
-                <p className="text-sm text-foreground" data-testid="text-department">{user.department}</p>
+                <p className="text-xs text-muted-foreground">Code</p>
+                <p className="text-sm text-foreground" data-testid="text-code">{user.code}</p>
               </div>
             </div>
           </CardContent>
@@ -245,17 +228,6 @@ export default function Home() {
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
-            {/* Outfit */}
-            <div className="flex items-start gap-3">
-              <div className="w-8 h-8 rounded-full bg-[#C41E3A]/10 flex items-center justify-center flex-shrink-0">
-                <Shirt className="w-4 h-4 text-[#C41E3A]" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Outfit Description</p>
-                <p className="text-sm text-foreground" data-testid="text-outfit">{user.outfitDescription}</p>
-              </div>
-            </div>
-
             {/* Features */}
             <div className="flex items-start gap-3">
               <div className="w-8 h-8 rounded-full bg-[#FFD700]/10 flex items-center justify-center flex-shrink-0">
@@ -264,17 +236,6 @@ export default function Home() {
               <div>
                 <p className="text-xs text-muted-foreground">Distinguishing Features</p>
                 <p className="text-sm text-foreground" data-testid="text-features">{user.distinguishingFeatures}</p>
-              </div>
-            </div>
-
-            {/* Hobbies */}
-            <div className="flex items-start gap-3">
-              <div className="w-8 h-8 rounded-full bg-[#228B22]/10 flex items-center justify-center flex-shrink-0">
-                <Heart className="w-4 h-4 text-[#228B22]" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Hobbies</p>
-                <p className="text-sm text-foreground" data-testid="text-hobbies">{user.hobbies}</p>
               </div>
             </div>
           </CardContent>
@@ -295,32 +256,11 @@ export default function Home() {
               Edit Profile
             </DialogTitle>
             <DialogDescription>
-              Update your outfit, features, and hobbies for the event.
+              Update your distinguishing features for the event.
             </DialogDescription>
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <FormField
-                control={form.control}
-                name="outfit"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="flex items-center gap-2">
-                      <Shirt className="w-4 h-4 text-[#C41E3A]" />
-                      Outfit Description
-                    </FormLabel>
-                    <FormControl>
-                      <Textarea
-                        placeholder="Describe your outfit..."
-                        className="min-h-[80px] resize-none"
-                        data-testid="input-outfit"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
               <FormField
                 control={form.control}
                 name="features"
@@ -335,27 +275,6 @@ export default function Home() {
                         placeholder="Describe your distinguishing features..."
                         className="min-h-[80px] resize-none"
                         data-testid="input-features"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="hobbies"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="flex items-center gap-2">
-                      <Heart className="w-4 h-4 text-[#228B22]" />
-                      Hobbies
-                    </FormLabel>
-                    <FormControl>
-                      <Textarea
-                        placeholder="Describe your hobbies..."
-                        className="min-h-[80px] resize-none"
-                        data-testid="input-hobbies"
                         {...field}
                       />
                     </FormControl>

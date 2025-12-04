@@ -11,7 +11,7 @@ import {
   type UpdateProfile
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, or, ilike, inArray } from "drizzle-orm";
+import { eq, and, desc, ilike } from "drizzle-orm";
 
 export type ParticipantWithMatchStatus = Participant & {
   matchStatus: 'matched' | 'unmatched';
@@ -19,13 +19,12 @@ export type ParticipantWithMatchStatus = Participant & {
 
 export type ParticipantFilters = {
   search?: string;
-  department?: string;
   matchStatus?: 'matched' | 'unmatched' | 'all';
 };
 
 export type LeaderboardEntry = {
-  participant1Name: string;
-  participant2Name: string;
+  participant1Code: string;
+  participant2Code: string;
   completedAt: Date;
   matchCreatedAt: Date;
   timeDifferenceMs: number;
@@ -34,11 +33,9 @@ export type LeaderboardEntry = {
 export interface IStorage {
   // Participant operations
   getParticipant(id: string): Promise<Participant | undefined>;
-  getParticipantByEmail(email: string): Promise<Participant | undefined>;
-  getParticipantByEmailAndDepartment(email: string, department: string): Promise<Participant | undefined>;
+  getParticipantByCode(code: string): Promise<Participant | undefined>;
   getAllParticipants(): Promise<Participant[]>;
   getParticipantsWithFilters(filters: ParticipantFilters): Promise<ParticipantWithMatchStatus[]>;
-  getUniqueDepartments(): Promise<string[]>;
   createParticipant(participant: InsertParticipant): Promise<Participant>;
   updateParticipant(id: string, data: UpdateProfile): Promise<Participant>;
   hasMatchForParticipant(participantId: string): Promise<boolean>;
@@ -69,18 +66,8 @@ export class DatabaseStorage implements IStorage {
     return participant;
   }
 
-  async getParticipantByEmail(email: string): Promise<Participant | undefined> {
-    const [participant] = await db.select().from(participants).where(eq(participants.email, email.toLowerCase()));
-    return participant;
-  }
-
-  async getParticipantByEmailAndDepartment(email: string, department: string): Promise<Participant | undefined> {
-    const [participant] = await db.select().from(participants).where(
-      and(
-        eq(participants.email, email.toLowerCase()),
-        eq(participants.department, department)
-      )
-    );
+  async getParticipantByCode(code: string): Promise<Participant | undefined> {
+    const [participant] = await db.select().from(participants).where(eq(participants.code, code.toUpperCase()));
     return participant;
   }
 
@@ -101,15 +88,8 @@ export class DatabaseStorage implements IStorage {
     if (filters.search && filters.search.trim()) {
       const searchTerm = `%${filters.search.trim()}%`;
       conditions.push(
-        or(
-          ilike(participants.fullName, searchTerm),
-          ilike(participants.email, searchTerm)
-        )
+        ilike(participants.code, searchTerm)
       );
-    }
-
-    if (filters.department && filters.department.trim()) {
-      conditions.push(eq(participants.department, filters.department));
     }
 
     let allParticipants: Participant[];
@@ -140,20 +120,12 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
-  async getUniqueDepartments(): Promise<string[]> {
-    const result = await db
-      .selectDistinct({ department: participants.department })
-      .from(participants)
-      .orderBy(participants.department);
-    return result.map(r => r.department);
-  }
-
   async createParticipant(insertParticipant: InsertParticipant): Promise<Participant> {
     const [participant] = await db
       .insert(participants)
       .values({
         ...insertParticipant,
-        email: insertParticipant.email.toLowerCase(),
+        code: insertParticipant.code.toUpperCase(),
       })
       .returning();
     return participant;
@@ -161,9 +133,7 @@ export class DatabaseStorage implements IStorage {
 
   async updateParticipant(id: string, data: UpdateProfile): Promise<Participant> {
     const updateData: Partial<Participant> = {};
-    if (data.outfit !== undefined) updateData.outfitDescription = data.outfit;
     if (data.features !== undefined) updateData.distinguishingFeatures = data.features;
-    if (data.hobbies !== undefined) updateData.hobbies = data.hobbies;
 
     const [participant] = await db
       .update(participants)
@@ -289,8 +259,8 @@ export class DatabaseStorage implements IStorage {
           const timeDifferenceMs = maxCompletedAt.getTime() - minCreatedAt.getTime();
           
           leaderboardEntries.push({
-            participant1Name: match.santa.fullName,
-            participant2Name: match.receiver.fullName,
+            participant1Code: match.santa.code,
+            participant2Code: match.receiver.code,
             completedAt: maxCompletedAt,
             matchCreatedAt: minCreatedAt,
             timeDifferenceMs,

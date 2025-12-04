@@ -4,8 +4,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Trophy, Medal, Award, Gift, Snowflake, Users } from "lucide-react";
 
 type LeaderboardEntry = {
-  participant1Name: string;
-  participant2Name: string;
+  participant1Code: string;
+  participant2Code: string;
   completedAt: string;
   matchCreatedAt: string;
   timeDifferenceMs: number;
@@ -176,7 +176,7 @@ export default function Leaderboard() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-foreground text-sm truncate">
-                          {entry.participant1Name} & {entry.participant2Name}
+                          {entry.participant1Code} & {entry.participant2Code}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {formatDuration(entry.timeDifferenceMs)}

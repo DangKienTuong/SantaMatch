@@ -24,10 +24,10 @@ export default function Landing() {
             <Star className="w-5 h-5 text-[#FFD700]" />
           </div>
           <h1 className="text-2xl md:text-3xl font-bold mb-2">
-            Bosch Digital Christmas 2025
+            Engage X-Mas 2025
           </h1>
           <p className="text-sm md:text-base opacity-90">
-            BD/SWD Secret Santa Event
+            BD/SWD Christmas Event
           </p>
         </div>
       </header>
@@ -106,7 +106,7 @@ export default function Landing() {
               data-testid="button-register"
             >
               <Gift className="w-5 h-5 mr-2" />
-              Sign Up to Participate
+              Check-in
             </Button>
           </Link>
           <Link href="/login" className="block">
@@ -125,7 +125,7 @@ export default function Landing() {
       <footer className="py-4 px-4 text-center border-t border-border">
         <div className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
           <Snowflake className="w-3 h-3" />
-          <span>Bosch Digital BD/SWD Christmas 2025</span>
+          <span>Engage X-Mas 2025 - BD/SWD Christmas Event</span>
           <Snowflake className="w-3 h-3" />
         </div>
       </footer>

@@ -22,8 +22,7 @@ export default function Login() {
   const form = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: "",
-      department: "",
+      code: "",
     },
   });
 
@@ -44,7 +43,7 @@ export default function Login() {
       toast({
         title: "Login Failed",
         description: error.message.includes("Invalid") 
-          ? "Email or department doesn't match our records. Please try again."
+          ? "Code doesn't match our records. Please try again."
           : error.message,
         variant: "destructive",
       });
@@ -88,45 +87,24 @@ export default function Login() {
               Participant Login
             </CardTitle>
             <p className="text-sm text-muted-foreground text-center">
-              Use your registered email and department to log in
+              Use your registered code to log in
             </p>
           </CardHeader>
           <CardContent>
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                {/* Email */}
+                {/* Code */}
                 <FormField
                   control={form.control}
-                  name="email"
+                  name="code"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-foreground">Email</FormLabel>
+                      <FormLabel className="text-foreground">Code</FormLabel>
                       <FormControl>
                         <Input
-                          type="email"
-                          placeholder="your.name@bosch.com"
+                          placeholder="Enter your code"
                           className="border-2 focus:border-[#C41E3A]"
-                          data-testid="input-email"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {/* Department */}
-                <FormField
-                  control={form.control}
-                  name="department"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="text-foreground">Department</FormLabel>
-                      <FormControl>
-                        <Input
-                          placeholder="e.g., BD/SWD-XYZ"
-                          className="border-2 focus:border-[#C41E3A]"
-                          data-testid="input-department"
+                          data-testid="input-code"
                           {...field}
                         />
                       </FormControl>
@@ -169,8 +147,8 @@ export default function Login() {
         {/* Help text */}
         <div className="mt-6 p-4 bg-muted/50 rounded-lg">
           <p className="text-sm text-muted-foreground text-center">
-            <strong>Login Help:</strong> Use the same email and department 
-            you provided during registration.
+            <strong>Login Help:</strong> Use the same code 
+            you provided during check-in.
           </p>
         </div>
       </main>

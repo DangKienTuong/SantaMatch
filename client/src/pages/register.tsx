@@ -10,7 +10,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { insertParticipantSchema, type InsertParticipant } from "@shared/schema";
-import { Gift, Snowflake, ArrowLeft, Loader2, Shirt, Sparkles, Heart } from "lucide-react";
+import { Gift, Snowflake, ArrowLeft, Loader2, Sparkles } from "lucide-react";
 import { Link } from "wouter";
 
 export default function Register() {
@@ -20,12 +20,8 @@ export default function Register() {
   const form = useForm<InsertParticipant>({
     resolver: zodResolver(insertParticipantSchema),
     defaultValues: {
-      email: "",
-      fullName: "",
-      department: "",
-      outfitDescription: "",
+      code: "",
       distinguishingFeatures: "",
-      hobbies: "",
     },
   });
 
@@ -37,16 +33,16 @@ export default function Register() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
       toast({
-        title: "Welcome to Secret Santa!",
-        description: "You've successfully registered for the event.",
+        title: "Welcome to the Event!",
+        description: "You've successfully checked in.",
       });
       setLocation("/");
     },
     onError: (error: Error) => {
       toast({
-        title: "Registration Failed",
+        title: "Check-in Failed",
         description: error.message.includes("already exists") 
-          ? "This email is already registered. Please log in instead."
+          ? "This code is already registered. Please log in instead."
           : error.message,
         variant: "destructive",
       });
@@ -77,7 +73,7 @@ export default function Register() {
           </Link>
           <div className="flex items-center gap-2">
             <Gift className="w-6 h-6" />
-            <h1 className="text-xl font-bold">Join Secret Santa</h1>
+            <h1 className="text-xl font-bold">Event Check-in</h1>
           </div>
         </div>
       </header>
@@ -87,91 +83,27 @@ export default function Register() {
         <Card className="border-t-4 border-t-[#FFD700]">
           <CardHeader className="pb-4">
             <CardTitle className="text-lg text-center text-foreground">
-              Participant Registration
+              Check-in
             </CardTitle>
             <p className="text-sm text-muted-foreground text-center">
-              Fill in your details to join the event
+              Enter your code to join the event
             </p>
           </CardHeader>
           <CardContent>
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                {/* Email */}
+                {/* Code */}
                 <FormField
                   control={form.control}
-                  name="email"
+                  name="code"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-foreground">Email</FormLabel>
+                      <FormLabel className="text-foreground">Code</FormLabel>
                       <FormControl>
                         <Input
-                          type="email"
-                          placeholder="your.name@bosch.com"
+                          placeholder="Enter your code"
                           className="border-2 focus:border-[#C41E3A]"
-                          data-testid="input-email"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {/* Full Name */}
-                <FormField
-                  control={form.control}
-                  name="fullName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="text-foreground">Full Name</FormLabel>
-                      <FormControl>
-                        <Input
-                          placeholder="John Doe"
-                          className="border-2 focus:border-[#C41E3A]"
-                          data-testid="input-fullname"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {/* Department */}
-                <FormField
-                  control={form.control}
-                  name="department"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="text-foreground">Department</FormLabel>
-                      <FormControl>
-                        <Input
-                          placeholder="e.g., BD/SWD-XYZ"
-                          className="border-2 focus:border-[#C41E3A]"
-                          data-testid="input-department"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {/* Outfit Description */}
-                <FormField
-                  control={form.control}
-                  name="outfitDescription"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="flex items-center gap-2 text-foreground">
-                        <Shirt className="w-4 h-4 text-[#C41E3A]" />
-                        Outfit Description
-                      </FormLabel>
-                      <FormControl>
-                        <Textarea
-                          placeholder="Describe what you'll be wearing at the event (e.g., Red Christmas sweater with reindeer pattern)"
-                          className="border-2 focus:border-[#C41E3A] min-h-[80px] resize-none"
-                          data-testid="input-outfit"
+                          data-testid="input-code"
                           {...field}
                         />
                       </FormControl>
@@ -203,29 +135,6 @@ export default function Register() {
                   )}
                 />
 
-                {/* Hobbies */}
-                <FormField
-                  control={form.control}
-                  name="hobbies"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="flex items-center gap-2 text-foreground">
-                        <Heart className="w-4 h-4 text-[#228B22]" />
-                        Hobbies & Interests
-                      </FormLabel>
-                      <FormControl>
-                        <Textarea
-                          placeholder="Your hobbies and interests (e.g., Photography, hiking, reading sci-fi novels)"
-                          className="border-2 focus:border-[#C41E3A] min-h-[80px] resize-none"
-                          data-testid="input-hobbies"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
                 <Button
                   type="submit"
                   className="w-full bg-[#C41E3A] hover:bg-[#a01830] text-white py-6 text-lg font-medium mt-6"
@@ -235,12 +144,12 @@ export default function Register() {
                   {registerMutation.isPending ? (
                     <>
                       <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                      Registering...
+                      Checking in...
                     </>
                   ) : (
                     <>
                       <Gift className="w-5 h-5 mr-2" />
-                      Complete Registration
+                      Complete Check-in
                     </>
                   )}
                 </Button>
@@ -250,7 +159,7 @@ export default function Register() {
             <div className="mt-4 text-center">
               <Link href="/login">
                 <span className="text-sm text-[#C41E3A] hover:underline cursor-pointer" data-testid="link-login">
-                  Already registered? Log in here
+                  Already checked in? Log in here
                 </span>
               </Link>
             </div>

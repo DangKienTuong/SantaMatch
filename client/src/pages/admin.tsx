@@ -57,7 +57,6 @@ export default function Admin() {
   const [, setLocation] = useLocation();
   
   const [searchInput, setSearchInput] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState("all");
   const [matchStatusFilter, setMatchStatusFilter] = useState<"all" | "matched" | "unmatched">("all");
   const [exportingParticipants, setExportingParticipants] = useState(false);
   const [exportingMatches, setExportingMatches] = useState(false);
@@ -138,11 +137,6 @@ export default function Admin() {
     retry: false,
   });
 
-  const { data: departments } = useQuery<string[]>({
-    queryKey: ["/api/admin/departments"],
-    retry: false,
-  });
-
   const { data: allParticipants } = useQuery<ParticipantWithMatchStatus[]>({
     queryKey: ["/api/admin/participants", "", "all", "all"],
     queryFn: async () => {
@@ -158,13 +152,12 @@ export default function Admin() {
   const buildFilteredUrl = useCallback(() => {
     const params = new URLSearchParams();
     if (debouncedSearch) params.append("search", debouncedSearch);
-    if (departmentFilter && departmentFilter !== "all") params.append("department", departmentFilter);
     params.append("matchStatus", matchStatusFilter);
     return `/api/admin/participants?${params.toString()}`;
-  }, [debouncedSearch, departmentFilter, matchStatusFilter]);
+  }, [debouncedSearch, matchStatusFilter]);
 
   const { data: filteredParticipants, isLoading: participantsLoading, isFetching: participantsFetching } = useQuery<ParticipantWithMatchStatus[]>({
-    queryKey: ["/api/admin/participants", debouncedSearch, departmentFilter, matchStatusFilter],
+    queryKey: ["/api/admin/participants", debouncedSearch, matchStatusFilter],
     queryFn: async () => {
       const response = await fetch(buildFilteredUrl(), { credentials: "include" });
       if (!response.ok) {
@@ -259,7 +252,7 @@ export default function Admin() {
   // Create a map of participant ID -> their matching partner (who they are Santa for)
   const getMatchingPartner = (participantId: string): string | null => {
     const match = matches?.find(m => m.santaId === participantId);
-    return match?.receiver?.fullName ?? null;
+    return match?.receiver?.code ?? null;
   };
 
   // Get top 10 fastest completions
@@ -512,10 +505,10 @@ export default function Admin() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-foreground truncate">
-                        {match.receiver.fullName}
+                        {match.receiver.code}
                       </p>
                       <p className="text-xs text-muted-foreground truncate">
-                        Found: {match.santa.fullName}
+                        Found: {match.santa.code}
                       </p>
                     </div>
                     <div className="flex items-center gap-1 text-sm text-muted-foreground">
@@ -546,32 +539,13 @@ export default function Admin() {
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Search by name or email..."
+                  placeholder="Search by code..."
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   className="pl-10"
                   data-testid="input-search-participants"
                 />
               </div>
-              <Select
-                value={departmentFilter}
-                onValueChange={setDepartmentFilter}
-              >
-                <SelectTrigger 
-                  className="w-full sm:w-[180px]"
-                  data-testid="select-department-filter"
-                >
-                  <SelectValue placeholder="Department" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Departments</SelectItem>
-                  {departments?.map((dept) => (
-                    <SelectItem key={dept} value={dept}>
-                      {dept}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
               <Select
                 value={matchStatusFilter}
                 onValueChange={(value: "all" | "matched" | "unmatched") => setMatchStatusFilter(value)}
@@ -600,7 +574,7 @@ export default function Admin() {
               <div className="py-8 text-center text-muted-foreground">
                 <Users className="w-12 h-12 mx-auto mb-3 opacity-50" />
                 <p>No participants found</p>
-                {(searchInput || departmentFilter !== "all" || matchStatusFilter !== "all") && (
+                {(searchInput || matchStatusFilter !== "all") && (
                   <p className="text-sm mt-1">Try adjusting your filters</p>
                 )}
               </div>
@@ -611,9 +585,8 @@ export default function Admin() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>Email</TableHead>
-                        <TableHead>Department</TableHead>
+                        <TableHead>Code</TableHead>
+                        <TableHead>Distinguishing Features</TableHead>
                         <TableHead>Matching Partner</TableHead>
                         <TableHead>Match Status</TableHead>
                       </TableRow>
@@ -626,9 +599,9 @@ export default function Admin() {
                             <TableCell className="font-medium">
                               <div className="flex items-center gap-2">
                                 <div className="w-8 h-8 rounded-full bg-[#C41E3A]/10 flex items-center justify-center text-sm font-bold text-[#C41E3A]">
-                                  {participant.fullName.charAt(0)}
+                                  {participant.code.charAt(0).toUpperCase()}
                                 </div>
-                                <span>{participant.fullName}</span>
+                                <span>{participant.code}</span>
                                 {participant.isAdmin && (
                                   <Badge variant="secondary" className="bg-[#FFD700]/20 text-[#b8860b]">
                                     Admin
@@ -636,10 +609,9 @@ export default function Admin() {
                                 )}
                               </div>
                             </TableCell>
-                            <TableCell className="text-muted-foreground">
-                              {participant.email}
+                            <TableCell className="text-muted-foreground max-w-xs truncate">
+                              {participant.distinguishingFeatures}
                             </TableCell>
-                            <TableCell>{participant.department}</TableCell>
                             <TableCell>
                               {matchingPartner ? (
                                 <span className="text-[#228B22] font-medium">{matchingPartner}</span>
@@ -677,12 +649,12 @@ export default function Admin() {
                         data-testid={`item-participant-${participant.id}`}
                       >
                         <div className="w-10 h-10 rounded-full bg-[#C41E3A]/10 flex items-center justify-center text-sm font-bold text-[#C41E3A]">
-                          {participant.fullName.charAt(0)}
+                          {participant.code.charAt(0).toUpperCase()}
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <p className="font-medium text-foreground truncate">
-                              {participant.fullName}
+                              {participant.code}
                             </p>
                             {participant.isAdmin && (
                               <Badge variant="secondary" className="bg-[#FFD700]/20 text-[#b8860b]">
@@ -691,10 +663,7 @@ export default function Admin() {
                             )}
                           </div>
                           <p className="text-xs text-muted-foreground truncate">
-                            {participant.email}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {participant.department}
+                            {participant.distinguishingFeatures}
                           </p>
                           {matchingPartner && (
                             <p className="text-xs text-[#228B22] font-medium">

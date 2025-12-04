@@ -80,15 +80,15 @@ export async function registerRoutes(
     }
   });
 
-  // Register new participant
+  // Register new participant (check-in)
   app.post("/api/register", async (req, res) => {
     try {
       const data = insertParticipantSchema.parse(req.body);
       
-      // Check if email already exists
-      const existing = await storage.getParticipantByEmail(data.email);
+      // Check if code already exists
+      const existing = await storage.getParticipantByCode(data.code);
       if (existing) {
-        return res.status(400).json({ message: "Email already exists. Please log in instead." });
+        return res.status(400).json({ message: "Code already exists. Please log in instead." });
       }
 
       // Create participant
@@ -112,13 +112,10 @@ export async function registerRoutes(
     try {
       const data = loginSchema.parse(req.body);
       
-      const participant = await storage.getParticipantByEmailAndDepartment(
-        data.email, 
-        data.department
-      );
+      const participant = await storage.getParticipantByCode(data.code);
       
       if (!participant) {
-        return res.status(401).json({ message: "Invalid email or department" });
+        return res.status(401).json({ message: "Invalid code" });
       }
 
       req.session.participantId = participant.id;
@@ -206,10 +203,10 @@ export async function registerRoutes(
     }
   });
 
-  // Complete the game (guess correct email)
+  // Complete the game (guess correct code)
   app.post("/api/complete-game", isAuthenticated, async (req: any, res) => {
     try {
-      const { email } = req.body;
+      const { code } = req.body;
       
       const match = await storage.getMatchByReceiverId(req.session.participantId);
       if (!match) {
@@ -220,8 +217,8 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Game already completed" });
       }
 
-      if (match.santa.email.toLowerCase() !== email.toLowerCase()) {
-        return res.status(400).json({ message: "Incorrect email. Try again!" });
+      if (match.santa.code.toUpperCase() !== code.toUpperCase()) {
+        return res.status(400).json({ message: "Incorrect code. Try again!" });
       }
 
       await storage.completeGame(match.id);
@@ -263,11 +260,10 @@ export async function registerRoutes(
   // Get participants with filters (admin only)
   app.get("/api/admin/participants", isAdmin, async (req, res) => {
     try {
-      const { search, department, matchStatus } = req.query;
+      const { search, matchStatus } = req.query;
       
       const filters = {
         search: typeof search === 'string' ? search : undefined,
-        department: typeof department === 'string' ? department : undefined,
         matchStatus: typeof matchStatus === 'string' && ['matched', 'unmatched', 'all'].includes(matchStatus)
           ? matchStatus as 'matched' | 'unmatched' | 'all'
           : 'all' as const,
@@ -278,17 +274,6 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching participants:", error);
       res.status(500).json({ message: "Failed to fetch participants" });
-    }
-  });
-
-  // Get unique departments (admin only)
-  app.get("/api/admin/departments", isAdmin, async (req, res) => {
-    try {
-      const departments = await storage.getUniqueDepartments();
-      res.json(departments);
-    } catch (error) {
-      console.error("Error fetching departments:", error);
-      res.status(500).json({ message: "Failed to fetch departments" });
     }
   });
 
@@ -365,12 +350,12 @@ export async function registerRoutes(
 
       res.json({ 
         message: hasUnmatchedParticipant 
-          ? `Matches created successfully. ${unmatchedParticipant?.fullName} will receive a special gift from BD/SWD.`
+          ? `Matches created successfully. Participant with code ${unmatchedParticipant?.code} will receive a special gift from BD/SWD.`
           : "Matches created successfully", 
         matchCount: createdMatches.length,
         pairCount: pairCount,
         hasUnmatchedParticipant,
-        unmatchedParticipantName: unmatchedParticipant?.fullName || null
+        unmatchedParticipantCode: unmatchedParticipant?.code || null
       });
     } catch (error) {
       console.error("Error creating matches:", error);
@@ -400,16 +385,12 @@ export async function registerRoutes(
       const participants = await storage.getAllParticipants();
       
       // CSV headers
-      const headers = ["Email", "Full Name", "Department", "Outfit Description", "Features", "Hobbies", "Created At"];
+      const headers = ["Code", "Features", "Created At"];
       
       // Build CSV rows
       const rows = participants.map(p => [
-        escapeCSVValue(p.email),
-        escapeCSVValue(p.fullName),
-        escapeCSVValue(p.department),
-        escapeCSVValue(p.outfitDescription),
+        escapeCSVValue(p.code),
         escapeCSVValue(p.distinguishingFeatures),
-        escapeCSVValue(p.hobbies),
         formatDateForCSV(p.createdAt)
       ].join(","));
       
@@ -437,7 +418,7 @@ export async function registerRoutes(
       
       // CSV headers
       const headers = [
-        "Santa Email", "Santa Name", "Receiver Email", "Receiver Name",
+        "Santa Code", "Receiver Code",
         "Match Created At", "Santa Completed", "Receiver Completed",
         "Santa Completed At", "Receiver Completed At"
       ];
@@ -457,10 +438,8 @@ export async function registerRoutes(
         const santaAsReceiver = receiverCompletionMap.get(m.santaId);
         
         return [
-          escapeCSVValue(m.santa.email),
-          escapeCSVValue(m.santa.fullName),
-          escapeCSVValue(m.receiver.email),
-          escapeCSVValue(m.receiver.fullName),
+          escapeCSVValue(m.santa.code),
+          escapeCSVValue(m.receiver.code),
           formatDateForCSV(m.createdAt),
           santaAsReceiver?.completed ? "Yes" : "No",
           m.isGameCompleted ? "Yes" : "No",
