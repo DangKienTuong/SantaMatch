@@ -25,17 +25,27 @@ export async function registerRoutes(
     tableName: "sessions",
   });
 
+  // Determine if we're behind HTTPS proxy (Replit always uses HTTPS)
+  const isReplit = !!process.env.REPL_ID || !!process.env.REPLIT_DOMAINS;
+  const isProduction = process.env.NODE_ENV === "production";
+  const useSecureCookies = isProduction || isReplit;
+  
+  console.log("Session config - isReplit:", isReplit);
+  console.log("Session config - useSecureCookies:", useSecureCookies);
+  console.log("Session config - sameSite:", useSecureCookies ? "none" : "lax");
+  
   app.use(
     session({
       secret: process.env.SESSION_SECRET!,
       store: sessionStore,
       resave: false,
       saveUninitialized: false,
+      proxy: true, // Trust the reverse proxy
       cookie: {
         httpOnly: true,
-        secure: true, // Always true since Replit uses HTTPS for both dev and prod
+        secure: useSecureCookies,
         maxAge: 24 * 60 * 60 * 1000, // 24 hours
-        sameSite: "lax",
+        sameSite: useSecureCookies ? "none" : "lax",
       },
     })
   );
@@ -61,10 +71,27 @@ export async function registerRoutes(
   };
 
   // ==================== AUTH ROUTES ====================
+  
+  // Debug endpoint
+  app.get("/api/debug/session", (req, res) => {
+    res.json({
+      sessionId: req.session?.id,
+      participantId: req.session?.participantId,
+      cookieHeader: req.headers.cookie,
+      secure: req.secure,
+      protocol: req.protocol,
+      host: req.headers.host,
+      origin: req.headers.origin,
+    });
+  });
 
   // Get current user
   app.get("/api/auth/user", async (req, res) => {
     try {
+      console.log("Auth check - Session ID:", req.session?.id);
+      console.log("Auth check - Participant ID:", req.session?.participantId);
+      console.log("Auth check - Cookie header:", req.headers.cookie);
+      
       if (!req.session.participantId) {
         return res.status(401).json({ message: "Unauthorized" });
       }
@@ -125,11 +152,15 @@ export async function registerRoutes(
 
       // Save session before responding
       req.session.participantId = participant.id;
+      console.log("Login - Session ID:", req.session.id);
+      console.log("Login - Participant ID set:", req.session.participantId);
+      
       req.session.save((err) => {
         if (err) {
           console.error("Session save error:", err);
           return res.status(500).json({ message: "Failed to create session" });
         }
+        console.log("Login - Session saved successfully");
         res.json(participant);
       });
     } catch (error) {
