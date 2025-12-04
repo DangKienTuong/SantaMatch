@@ -94,10 +94,15 @@ export async function registerRoutes(
       // Create participant
       const participant = await storage.createParticipant(data);
       
-      // Auto-login
+      // Auto-login - save session before responding
       req.session.participantId = participant.id;
-      
-      res.json(participant);
+      req.session.save((err) => {
+        if (err) {
+          console.error("Session save error:", err);
+          return res.status(500).json({ message: "Failed to create session" });
+        }
+        res.json(participant);
+      });
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.errors[0].message });
@@ -118,8 +123,15 @@ export async function registerRoutes(
         return res.status(401).json({ message: "Invalid code" });
       }
 
+      // Save session before responding
       req.session.participantId = participant.id;
-      res.json(participant);
+      req.session.save((err) => {
+        if (err) {
+          console.error("Session save error:", err);
+          return res.status(500).json({ message: "Failed to create session" });
+        }
+        res.json(participant);
+      });
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.errors[0].message });
