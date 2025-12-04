@@ -5,10 +5,8 @@ import { createServer } from "http";
 
 const app = express();
 
-// Trust proxy in production (needed for secure cookies behind reverse proxy)
-if (process.env.NODE_ENV === "production") {
-  app.set("trust proxy", 1);
-}
+// Trust proxy (needed for cookies behind Replit's reverse proxy in both dev and prod)
+app.set("trust proxy", 1);
 
 const httpServer = createServer(app);
 

@@ -33,7 +33,7 @@ export async function registerRoutes(
       saveUninitialized: false,
       cookie: {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: true, // Always true since Replit uses HTTPS for both dev and prod
         maxAge: 24 * 60 * 60 * 1000, // 24 hours
         sameSite: "lax",
       },
