@@ -1,0 +1,32 @@
+name: santamatch
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: santa
+      POSTGRES_PASSWORD: santa
+      POSTGRES_DB: santamatch
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      # Check over TCP: during first-time init Postgres only listens on its socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U santa -d santamatch"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://santa:santa@db:5432/santamatch
+      SESSION_SECRET: ${SESSION_SECRET:-local-docker-dev-secret}
+    ports:
+      # Only reachable from this machine. Use "5000:5000" to open it to the network.
+      - "127.0.0.1:5000:5000"
+
+volumes:
+  db_data:
