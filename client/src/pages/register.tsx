@@ -86,7 +86,7 @@ export default function Register() {
               Check-in
             </CardTitle>
             <p className="text-sm text-muted-foreground text-center">
-              Enter your code to join the event
+              Enter your code and distinguishing features to join the event
             </p>
           </CardHeader>
           <CardContent>
@@ -98,7 +98,9 @@ export default function Register() {
                   name="code"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-foreground">Code</FormLabel>
+                      <FormLabel className="text-foreground">
+                        Code <span className="text-[#C41E3A]">*</span>
+                      </FormLabel>
                       <FormControl>
                         <Input
                           placeholder="Enter your code"
@@ -120,7 +122,7 @@ export default function Register() {
                     <FormItem>
                       <FormLabel className="flex items-center gap-2 text-foreground">
                         <Sparkles className="w-4 h-4 text-[#FFD700]" />
-                        Distinguishing Features
+                        Distinguishing Features <span className="text-[#C41E3A]">*</span>
                       </FormLabel>
                       <FormControl>
                         <Textarea

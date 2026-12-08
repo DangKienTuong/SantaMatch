@@ -11,7 +11,7 @@ import {
   type UpdateProfile
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, ilike } from "drizzle-orm";
+import { eq, and, or, desc, ilike } from "drizzle-orm";
 
 export type ParticipantWithMatchStatus = Participant & {
   matchStatus: 'matched' | 'unmatched';
@@ -23,8 +23,7 @@ export type ParticipantFilters = {
 };
 
 export type LeaderboardEntry = {
-  participant1Code: string;
-  participant2Code: string;
+  code: string;
   completedAt: Date;
   matchCreatedAt: Date;
   timeDifferenceMs: number;
@@ -38,13 +37,15 @@ export interface IStorage {
   getParticipantsWithFilters(filters: ParticipantFilters): Promise<ParticipantWithMatchStatus[]>;
   createParticipant(participant: InsertParticipant): Promise<Participant>;
   updateParticipant(id: string, data: UpdateProfile): Promise<Participant>;
+  deleteParticipant(id: string): Promise<void>;
   hasMatchForParticipant(participantId: string): Promise<boolean>;
-  
+
   // Match operations
   getMatch(id: string): Promise<Match | undefined>;
   getMatchByReceiverId(receiverId: string): Promise<MatchWithParticipants | undefined>;
   getAllMatches(): Promise<MatchWithParticipants[]>;
   createMatch(match: InsertMatch): Promise<Match>;
+  replaceAllMatches(newMatches: InsertMatch[]): Promise<Match[]>;
   completeGame(matchId: string): Promise<Match>;
   deleteAllMatches(): Promise<void>;
   
@@ -143,6 +144,28 @@ export class DatabaseStorage implements IStorage {
     return participant;
   }
 
+  async deleteParticipant(id: string): Promise<void> {
+    await db.transaction(async (tx) => {
+      // In the circle, someone gives to this participant (incoming) and this
+      // participant gives to someone else (outgoing).
+      const [incoming] = await tx.select().from(matches).where(eq(matches.receiverId, id));
+      const [outgoing] = await tx.select().from(matches).where(eq(matches.santaId, id));
+
+      await tx.delete(matches).where(or(eq(matches.santaId, id), eq(matches.receiverId, id)));
+
+      // Close the circle again: the removed participant's Santa now gives to
+      // the removed participant's receiver, who gets a new Santa to find.
+      if (incoming && outgoing && incoming.santaId !== outgoing.receiverId) {
+        await tx.insert(matches).values({
+          santaId: incoming.santaId,
+          receiverId: outgoing.receiverId,
+        });
+      }
+
+      await tx.delete(participants).where(eq(participants.id, id));
+    });
+  }
+
   async hasMatchForParticipant(participantId: string): Promise<boolean> {
     const match = await db.select().from(matches).where(eq(matches.receiverId, participantId)).limit(1);
     return match.length > 0;
@@ -184,6 +207,15 @@ export class DatabaseStorage implements IStorage {
     return match;
   }
 
+  async replaceAllMatches(newMatches: InsertMatch[]): Promise<Match[]> {
+    // One transaction, so every match gets the same createdAt and every
+    // player's leaderboard clock starts at the same moment.
+    return db.transaction(async (tx) => {
+      await tx.delete(matches);
+      return tx.insert(matches).values(newMatches).returning();
+    });
+  }
+
   async completeGame(matchId: string): Promise<Match> {
     const [match] = await db
       .update(matches)
@@ -222,51 +254,27 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Leaderboard operations
+
+  // One entry per player who has found their Santa, fastest first.
   async getLeaderboardData(): Promise<LeaderboardEntry[]> {
     const completedMatches = await db.query.matches.findMany({
       where: eq(matches.isGameCompleted, true),
       with: {
-        santa: true,
         receiver: true,
       },
     });
 
-    const completedBySantaId = new Map<string, MatchWithParticipants>();
-    for (const match of completedMatches) {
-      completedBySantaId.set(match.santaId, match as MatchWithParticipants);
-    }
-
+    // The receiver is the player: they find the Santa of their match.
     const leaderboardEntries: LeaderboardEntry[] = [];
-    const processedPairs = new Set<string>();
-
     for (const match of completedMatches) {
-      const reverseMatch = completedBySantaId.get(match.receiverId);
-      
-      if (reverseMatch && reverseMatch.receiverId === match.santaId) {
-        const pairId = [match.santaId, match.receiverId].sort().join('-');
-        
-        if (!processedPairs.has(pairId)) {
-          processedPairs.add(pairId);
-          
-          const completedAt1 = match.gameCompletedAt!;
-          const completedAt2 = reverseMatch.gameCompletedAt!;
-          const maxCompletedAt = completedAt1 > completedAt2 ? completedAt1 : completedAt2;
-          
-          const createdAt1 = match.createdAt;
-          const createdAt2 = reverseMatch.createdAt;
-          const minCreatedAt = createdAt1 < createdAt2 ? createdAt1 : createdAt2;
-          
-          const timeDifferenceMs = maxCompletedAt.getTime() - minCreatedAt.getTime();
-          
-          leaderboardEntries.push({
-            participant1Code: match.santa.code,
-            participant2Code: match.receiver.code,
-            completedAt: maxCompletedAt,
-            matchCreatedAt: minCreatedAt,
-            timeDifferenceMs,
-          });
-        }
-      }
+      if (!match.gameCompletedAt) continue;
+
+      leaderboardEntries.push({
+        code: match.receiver.code,
+        completedAt: match.gameCompletedAt,
+        matchCreatedAt: match.createdAt,
+        timeDifferenceMs: match.gameCompletedAt.getTime() - match.createdAt.getTime(),
+      });
     }
 
     leaderboardEntries.sort((a, b) => a.timeDifferenceMs - b.timeDifferenceMs);

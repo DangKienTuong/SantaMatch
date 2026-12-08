@@ -3,9 +3,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Trophy, Medal, Award, Gift, Snowflake, Users } from "lucide-react";
 
+// One player who has found their Santa
 type LeaderboardEntry = {
-  participant1Code: string;
-  participant2Code: string;
+  code: string;
   completedAt: string;
   matchCreatedAt: string;
   timeDifferenceMs: number;
@@ -64,10 +64,51 @@ function getRankStyle(rank: number) {
   return "";
 }
 
+function LeaderboardRow({ entry, rank }: { entry: LeaderboardEntry; rank: number }) {
+  const rankIcon = getRankIcon(rank);
+  const isTopThree = rank <= 3;
+
+  return (
+    <div
+      className={`flex items-center gap-3 p-3 rounded-lg bg-muted/50 ${getRankStyle(rank)}`}
+      data-testid={`leaderboard-entry-${rank}`}
+    >
+      <div className="w-10 h-10 rounded-full bg-background flex items-center justify-center flex-shrink-0 border border-border">
+        {rankIcon || (
+          <span className="text-sm font-bold text-muted-foreground">
+            {rank}
+          </span>
+        )}
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className={`text-foreground truncate ${isTopThree ? "font-bold text-base" : "font-medium text-sm"}`}>
+          {entry.code}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {formatDuration(entry.timeDifferenceMs)}
+        </p>
+      </div>
+      {isTopThree && (
+        <div className={`px-2 py-1 rounded text-xs font-medium ${
+          rank === 1
+            ? "bg-[#FFD700]/20 text-[#B8860B]"
+            : rank === 2
+              ? "bg-[#C0C0C0]/20 text-[#808080]"
+              : "bg-[#CD7F32]/20 text-[#8B4513]"
+        }`}>
+          {rank === 1 ? "1st" : rank === 2 ? "2nd" : "3rd"}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Leaderboard() {
   const { data: leaderboard, isLoading } = useQuery<LeaderboardEntry[]>({
     queryKey: ["/api/leaderboard"],
     retry: false,
+    // Load the current ranking every time the page is opened
+    staleTime: 0,
   });
 
   if (isLoading) {
@@ -103,6 +144,8 @@ export default function Leaderboard() {
   }
 
   const totalCompleted = leaderboard?.length ?? 0;
+  const topThree = leaderboard?.slice(0, 3) ?? [];
+  const otherPlayers = leaderboard?.slice(3) ?? [];
 
   return (
     <div className="min-h-screen bg-background pb-24" data-testid="page-leaderboard">
@@ -129,7 +172,7 @@ export default function Leaderboard() {
               {totalCompleted}
             </p>
             <p className="text-sm text-muted-foreground">
-              {totalCompleted === 1 ? "Pair Completed" : "Pairs Completed"}
+              {totalCompleted === 1 ? "Player Found Their Santa" : "Players Found Their Santa"}
             </p>
           </CardContent>
         </Card>
@@ -140,65 +183,49 @@ export default function Leaderboard() {
               <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
                 <Users className="w-8 h-8 text-muted-foreground" />
               </div>
-              <h3 className="text-lg font-semibold text-foreground mb-2">No Completed Matches Yet</h3>
+              <h3 className="text-lg font-semibold text-foreground mb-2">No One Has Finished Yet</h3>
               <p className="text-sm text-muted-foreground">
-                Be the first pair to complete the Secret Santa game!
+                Be the first to find your Secret Santa!
               </p>
             </CardContent>
           </Card>
         ) : (
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-                <Gift className="w-4 h-4 text-[#C41E3A]" />
-                Fastest Pairs
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3" data-testid="list-leaderboard-entries">
-                {leaderboard?.map((entry, index) => {
-                  const rank = index + 1;
-                  const rankIcon = getRankIcon(rank);
-                  const rankStyle = getRankStyle(rank);
+          <>
+            {/* The 3 fastest players, highlighted */}
+            <Card className="border-2 border-[#FFD700]/60">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
+                  <Trophy className="w-4 h-4 text-[#FFD700]" />
+                  Top 3 Fastest Players
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3" data-testid="list-leaderboard-top3">
+                  {topThree.map((entry, index) => (
+                    <LeaderboardRow key={entry.code} entry={entry} rank={index + 1} />
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
 
-                  return (
-                    <div
-                      key={index}
-                      className={`flex items-center gap-3 p-3 rounded-lg bg-muted/50 ${rankStyle}`}
-                      data-testid={`leaderboard-entry-${rank}`}
-                    >
-                      <div className="w-10 h-10 rounded-full bg-background flex items-center justify-center flex-shrink-0 border border-border">
-                        {rankIcon || (
-                          <span className="text-sm font-bold text-muted-foreground">
-                            {rank}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-foreground text-sm truncate">
-                          {entry.participant1Code} & {entry.participant2Code}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {formatDuration(entry.timeDifferenceMs)}
-                        </p>
-                      </div>
-                      {rank <= 3 && (
-                        <div className={`px-2 py-1 rounded text-xs font-medium ${
-                          rank === 1 
-                            ? "bg-[#FFD700]/20 text-[#B8860B]" 
-                            : rank === 2 
-                              ? "bg-[#C0C0C0]/20 text-[#808080]"
-                              : "bg-[#CD7F32]/20 text-[#8B4513]"
-                        }`}>
-                          {rank === 1 ? "1st" : rank === 2 ? "2nd" : "3rd"}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </CardContent>
-          </Card>
+            {otherPlayers.length > 0 && (
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
+                    <Gift className="w-4 h-4 text-[#C41E3A]" />
+                    Other Players
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3" data-testid="list-leaderboard-entries">
+                    {otherPlayers.map((entry, index) => (
+                      <LeaderboardRow key={entry.code} entry={entry} rank={index + 4} />
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </>
         )}
       </main>
     </div>

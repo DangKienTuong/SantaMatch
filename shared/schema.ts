@@ -61,18 +61,29 @@ export const matchesRelations = relations(matches, ({ one }) => ({
 }));
 
 // Zod schemas for validation
-export const insertParticipantSchema = createInsertSchema(participants).omit({
-  id: true,
-  isAdmin: true,
-  createdAt: true,
-});
+
+// A text field that must be filled in; whitespace alone does not count.
+const requiredText = (message: string) =>
+  z.string({ required_error: message }).trim().min(1, message);
+
+// Both fields are required to complete check-in.
+export const insertParticipantSchema = createInsertSchema(participants)
+  .omit({
+    id: true,
+    isAdmin: true,
+    createdAt: true,
+  })
+  .extend({
+    code: requiredText("Code is required"),
+    distinguishingFeatures: requiredText("Distinguishing features are required"),
+  });
 
 export const loginSchema = z.object({
   code: z.string().min(1, "Code is required"),
 });
 
 export const updateProfileSchema = z.object({
-  features: z.string().optional(),
+  features: requiredText("Distinguishing features are required").optional(),
 });
 
 export type UpdateProfile = z.infer<typeof updateProfileSchema>;

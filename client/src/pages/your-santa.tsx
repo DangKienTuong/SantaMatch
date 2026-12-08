@@ -47,6 +47,7 @@ export default function YourSanta() {
     onSuccess: (data) => {
       if (data.success) {
         queryClient.invalidateQueries({ queryKey: ["/api/my-match"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/leaderboard"] });
         toast({
           title: "Congratulations!",
           description: "You've found your Secret Santa!",

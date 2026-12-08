@@ -17,7 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import type { AppSettings, MatchWithParticipants } from "@shared/schema";
 
 const editProfileSchema = z.object({
-  features: z.string().min(1, "Distinguishing features is required"),
+  features: z.string().trim().min(1, "Distinguishing features are required"),
 });
 
 type EditProfileFormData = z.infer<typeof editProfileSchema>;

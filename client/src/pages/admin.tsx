@@ -21,12 +21,22 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { AppSettings, Participant, MatchWithParticipants } from "@shared/schema";
 import { 
   Settings, Users, Gift, Shuffle, Snowflake, Trophy,
-  Clock, CheckCircle, Medal, Award, Crown, Eye, EyeOff, Loader2, Search, Download
+  Clock, CheckCircle, Medal, Award, Crown, Eye, EyeOff, Loader2, Search, Download, Trash2
 } from "lucide-react";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useLocation } from "wouter";
@@ -60,7 +70,8 @@ export default function Admin() {
   const [matchStatusFilter, setMatchStatusFilter] = useState<"all" | "matched" | "unmatched">("all");
   const [exportingParticipants, setExportingParticipants] = useState(false);
   const [exportingMatches, setExportingMatches] = useState(false);
-  
+  const [participantToRemove, setParticipantToRemove] = useState<ParticipantWithMatchStatus | null>(null);
+
   const debouncedSearch = useDebounce(searchInput, 300);
 
   const handleExportParticipants = async () => {
@@ -206,12 +217,34 @@ export default function Admin() {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/participants"] });
       toast({
         title: "Matches Created!",
-        description: `Successfully created ${data.matchCount} Secret Santa pairs.`,
+        description: `Matched ${data.matchCount} players in one circle.`,
       });
     },
     onError: (error: Error) => {
       toast({
         title: "Error Creating Matches",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const removeParticipantMutation = useMutation({
+    mutationFn: async (participant: ParticipantWithMatchStatus) => {
+      const response = await apiRequest("DELETE", `/api/admin/participants/${participant.id}`);
+      return response.json();
+    },
+    onSuccess: (_data, participant) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/participants"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/matches"] });
+      toast({
+        title: "Participant Removed",
+        description: `${participant.code} has been removed.`,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error Removing Participant",
         description: error.message,
         variant: "destructive",
       });
@@ -246,19 +279,31 @@ export default function Admin() {
   }
 
   const totalParticipantCount = allParticipants?.length ?? 0;
+  // Admin accounts do not take part in the matching
+  const playerCount = allParticipants?.filter(p => !p.isAdmin).length ?? 0;
   const matchedCount = matches?.length ?? 0;
   const completedGames = matches?.filter(m => m.isGameCompleted).length ?? 0;
 
-  // Create a map of participant ID -> their matching partner (who they are Santa for)
-  const getMatchingPartner = (participantId: string): string | null => {
+  // In the circle each participant has a Santa (who they must find) and a
+  // receiver (who they are Santa for).
+  const getSantaCode = (participantId: string): string | null => {
+    const match = matches?.find(m => m.receiverId === participantId);
+    return match?.santa?.code ?? null;
+  };
+
+  const getReceiverCode = (participantId: string): string | null => {
     const match = matches?.find(m => m.santaId === participantId);
     return match?.receiver?.code ?? null;
   };
 
+  // Time a player needed to find their Santa
+  const timeToFindMs = (match: MatchWithParticipants) =>
+    new Date(match.gameCompletedAt!).getTime() - new Date(match.createdAt).getTime();
+
   // Get top 10 fastest completions
   const topCompletions = matches
     ?.filter(m => m.isGameCompleted && m.gameCompletedAt)
-    .sort((a, b) => new Date(a.gameCompletedAt!).getTime() - new Date(b.gameCompletedAt!).getTime())
+    .sort((a, b) => timeToFindMs(a) - timeToFindMs(b))
     .slice(0, 10) ?? [];
 
   const formatTime = (dateStr: string | Date) => {
@@ -319,7 +364,7 @@ export default function Admin() {
                   <Gift className="w-6 h-6 text-[#228B22]" />
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Matched Pairs</p>
+                  <p className="text-sm text-muted-foreground">Matched Players</p>
                   <p className="text-3xl font-bold text-[#228B22]" data-testid="stat-matches">
                     {matchedCount}
                   </p>
@@ -384,7 +429,7 @@ export default function Admin() {
             <Button
               className="w-full bg-[#228B22] hover:bg-[#1a6b1a] text-white py-6 font-medium"
               onClick={() => createMatchesMutation.mutate()}
-              disabled={createMatchesMutation.isPending || totalParticipantCount < 2}
+              disabled={createMatchesMutation.isPending || playerCount < 3}
               data-testid="button-create-matches"
             >
               {createMatchesMutation.isPending ? (
@@ -399,9 +444,9 @@ export default function Admin() {
                 </>
               )}
             </Button>
-            {totalParticipantCount < 2 && (
+            {playerCount < 3 && (
               <p className="text-sm text-center text-muted-foreground">
-                Need at least 2 participants to create matches
+                Need at least 3 participants (not counting admins) to create matches
               </p>
             )}
           </CardContent>
@@ -472,7 +517,7 @@ export default function Admin() {
           <CardHeader className="pb-3">
             <CardTitle className="text-lg font-semibold text-foreground flex items-center gap-2">
               <Trophy className="w-5 h-5 text-[#FFD700]" />
-              Top 10 Fastest Matches
+              Top 10 Fastest Players
             </CardTitle>
             <p className="text-sm text-muted-foreground">
               Participants who found their Santa the fastest
@@ -587,13 +632,18 @@ export default function Admin() {
                       <TableRow>
                         <TableHead>Code</TableHead>
                         <TableHead>Distinguishing Features</TableHead>
-                        <TableHead>Matching Partner</TableHead>
+                        <TableHead>Santa</TableHead>
+                        <TableHead>Gives To</TableHead>
                         <TableHead>Match Status</TableHead>
+                        <TableHead className="w-12">
+                          <span className="sr-only">Remove</span>
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {filteredParticipants?.map((participant) => {
-                        const matchingPartner = getMatchingPartner(participant.id);
+                        const santaCode = getSantaCode(participant.id);
+                        const receiverCode = getReceiverCode(participant.id);
                         return (
                           <TableRow key={participant.id} data-testid={`row-participant-${participant.id}`}>
                             <TableCell className="font-medium">
@@ -613,8 +663,15 @@ export default function Admin() {
                               {participant.distinguishingFeatures}
                             </TableCell>
                             <TableCell>
-                              {matchingPartner ? (
-                                <span className="text-[#228B22] font-medium">{matchingPartner}</span>
+                              {santaCode ? (
+                                <span className="text-[#C41E3A] font-medium">{santaCode}</span>
+                              ) : (
+                                <span className="text-muted-foreground">-</span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              {receiverCode ? (
+                                <span className="text-[#228B22] font-medium">{receiverCode}</span>
                               ) : (
                                 <span className="text-muted-foreground">-</span>
                               )}
@@ -631,6 +688,21 @@ export default function Admin() {
                                 </Badge>
                               )}
                             </TableCell>
+                            <TableCell>
+                              {participant.id !== user.id && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="text-muted-foreground hover:text-[#C41E3A]"
+                                  onClick={() => setParticipantToRemove(participant)}
+                                  disabled={removeParticipantMutation.isPending}
+                                  title={`Remove ${participant.code}`}
+                                  data-testid={`button-remove-participant-${participant.id}`}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </Button>
+                              )}
+                            </TableCell>
                           </TableRow>
                         );
                       })}
@@ -641,7 +713,8 @@ export default function Admin() {
                 {/* Mobile List View */}
                 <div className="md:hidden space-y-2" data-testid="list-participants">
                   {filteredParticipants?.map((participant) => {
-                    const matchingPartner = getMatchingPartner(participant.id);
+                    const santaCode = getSantaCode(participant.id);
+                    const receiverCode = getReceiverCode(participant.id);
                     return (
                       <div 
                         key={participant.id}
@@ -665,13 +738,18 @@ export default function Admin() {
                           <p className="text-xs text-muted-foreground truncate">
                             {participant.distinguishingFeatures}
                           </p>
-                          {matchingPartner && (
-                            <p className="text-xs text-[#228B22] font-medium">
-                              Partner: {matchingPartner}
-                            </p>
+                          {(santaCode || receiverCode) && (
+                            <>
+                              <p className="text-xs text-[#C41E3A] font-medium truncate">
+                                Santa: {santaCode ?? "-"}
+                              </p>
+                              <p className="text-xs text-[#228B22] font-medium truncate">
+                                Gives to: {receiverCode ?? "-"}
+                              </p>
+                            </>
                           )}
                         </div>
-                        <div className="flex-shrink-0">
+                        <div className="flex flex-col items-end gap-1 flex-shrink-0">
                           {participant.matchStatus === 'matched' ? (
                             <Badge variant="outline" className="border-[#228B22] text-[#228B22]">
                               <CheckCircle className="w-3 h-3 mr-1" />
@@ -681,6 +759,19 @@ export default function Admin() {
                             <Badge variant="outline" className="text-muted-foreground">
                               Unmatched
                             </Badge>
+                          )}
+                          {participant.id !== user.id && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-[#C41E3A]"
+                              onClick={() => setParticipantToRemove(participant)}
+                              disabled={removeParticipantMutation.isPending}
+                              title={`Remove ${participant.code}`}
+                              data-testid={`button-remove-participant-mobile-${participant.id}`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
                           )}
                         </div>
                       </div>
@@ -699,6 +790,37 @@ export default function Admin() {
           </CardContent>
         </Card>
       </main>
+
+      {/* Confirm before removing a participant */}
+      <AlertDialog
+        open={!!participantToRemove}
+        onOpenChange={(open) => {
+          if (!open) setParticipantToRemove(null);
+        }}
+      >
+        <AlertDialogContent data-testid="dialog-remove-participant">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {participantToRemove?.code}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This participant will be deleted. The code can be used to check in again.
+              {participantToRemove?.matchStatus === 'matched' &&
+                " They are already matched, so the circle will be closed without them: the player they were Santa for gets a new Santa to find."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-remove">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-[#C41E3A] hover:bg-[#8B0000]"
+              onClick={() => {
+                if (participantToRemove) removeParticipantMutation.mutate(participantToRemove);
+              }}
+              data-testid="button-confirm-remove"
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

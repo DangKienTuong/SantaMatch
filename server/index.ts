@@ -99,4 +99,9 @@ app.use((req, res, next) => {
       log(`serving on port ${port}`);
     },
   );
-})();
+})().catch((err) => {
+  // Print the reason and stop. Left uncaught, Node prints a very long line of
+  // bundled code in production and the actual message gets lost in the logs.
+  console.error("Failed to start the server:", err);
+  process.exit(1);
+});

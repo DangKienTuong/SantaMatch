@@ -17,6 +17,12 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  if (!process.env.SESSION_SECRET) {
+    throw new Error(
+      "SESSION_SECRET must be set. Use a long random value to sign session cookies.",
+    );
+  }
+
   // Session setup with PostgreSQL store
   const pgStore = connectPg(session);
   const sessionStore = new pgStore({
@@ -233,7 +239,8 @@ export async function registerRoutes(
         const anyMatchesExist = await storage.hasAnyMatches();
         
         if (anyMatchesExist) {
-          // Matches exist but this user doesn't have one - they're the special gift recipient
+          // Matches exist but this user doesn't have one (for example they checked in
+          // after matching) - they're a special gift recipient
           res.json({ status: "special_gift", match: null });
         } else {
           // No matches created yet - waiting for admin
@@ -346,59 +353,61 @@ export async function registerRoutes(
     }
   });
 
-  // Create random matches (reciprocal pairs)
+  // Remove a participant (admin only)
+  app.delete("/api/admin/participants/:id", isAdmin, async (req: any, res) => {
+    try {
+      const { id } = req.params;
+
+      if (id === req.session.participantId) {
+        return res.status(400).json({ message: "You cannot remove your own account" });
+      }
+
+      const participant = await storage.getParticipant(id);
+      if (!participant) {
+        return res.status(404).json({ message: "Participant not found" });
+      }
+
+      await storage.deleteParticipant(id);
+      res.json({ message: `Participant ${participant.code} removed` });
+    } catch (error) {
+      console.error("Error removing participant:", error);
+      res.status(500).json({ message: "Failed to remove participant" });
+    }
+  });
+
+  // Create random matches as one circle: A is Santa for B, B is Santa for C,
+  // ... and the last player is Santa for A. Nobody is matched both ways with
+  // the same player, so everyone meets two people: their Santa and their receiver.
   app.post("/api/admin/create-matches", isAdmin, async (req, res) => {
     try {
-      // Delete existing matches
-      await storage.deleteAllMatches();
-      
       // Get all participants and exclude admin accounts from matching
       const allParticipants = await storage.getAllParticipants();
       const participants = allParticipants.filter(p => !p.isAdmin);
-      
-      if (participants.length < 2) {
-        return res.status(400).json({ message: "Need at least 2 non-admin participants" });
+
+      // With only 2 players a circle would be a two-way match
+      if (participants.length < 3) {
+        return res.status(400).json({ message: "Need at least 3 non-admin participants" });
       }
 
-      // Shuffle participants for random matching
-      const shuffled = [...participants].sort(() => Math.random() - 0.5);
-      
-      // Create reciprocal pairs (A↔B means A is Santa for B AND B is Santa for A)
-      // If odd number, the last participant remains unmatched (special gift from BD/SWD)
-      const createdMatches = [];
-      const pairCount = Math.floor(shuffled.length / 2);
-      
-      for (let i = 0; i < pairCount; i++) {
-        const participant1 = shuffled[i * 2];
-        const participant2 = shuffled[i * 2 + 1];
-        
-        // Create match: participant1 is Santa for participant2
-        const match1 = await storage.createMatch({
-          santaId: participant1.id,
-          receiverId: participant2.id,
-        });
-        createdMatches.push(match1);
-        
-        // Create reverse match: participant2 is Santa for participant1
-        const match2 = await storage.createMatch({
-          santaId: participant2.id,
-          receiverId: participant1.id,
-        });
-        createdMatches.push(match2);
+      // Shuffle participants for random matching (Fisher-Yates)
+      const shuffled = [...participants];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
       }
 
-      // Check if there's an odd participant left unmatched
-      const hasUnmatchedParticipant = shuffled.length % 2 === 1;
-      const unmatchedParticipant = hasUnmatchedParticipant ? shuffled[shuffled.length - 1] : null;
+      // Each player is Santa for the next one; the last wraps around to the first.
+      // This replaces any existing matches.
+      const createdMatches = await storage.replaceAllMatches(
+        shuffled.map((santa, i) => ({
+          santaId: santa.id,
+          receiverId: shuffled[(i + 1) % shuffled.length].id,
+        })),
+      );
 
-      res.json({ 
-        message: hasUnmatchedParticipant 
-          ? `Matches created successfully. Participant with code ${unmatchedParticipant?.code} will receive a special gift from BD/SWD.`
-          : "Matches created successfully", 
+      res.json({
+        message: "Matches created successfully",
         matchCount: createdMatches.length,
-        pairCount: pairCount,
-        hasUnmatchedParticipant,
-        unmatchedParticipantCode: unmatchedParticipant?.code || null
       });
     } catch (error) {
       console.error("Error creating matches:", error);
