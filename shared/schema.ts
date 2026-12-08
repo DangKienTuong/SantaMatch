@@ -4,7 +4,7 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
 
-// Session storage table (required for Replit Auth)
+// Session storage table (used by the login sessions, see server/routes.ts)
 export const sessions = pgTable(
   "sessions",
   {

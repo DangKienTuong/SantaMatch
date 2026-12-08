@@ -1,7 +1,7 @@
 name: santamatch
 
-# Local run: the app with its own PostgreSQL. On Railway only the Dockerfile is
-# used; the database and the variables are set up there.
+# Local run: the app with its own PostgreSQL. The deployment on Render is
+# described in render.yaml and does not use this file.
 services:
   db:
     image: postgres:16-alpine
@@ -26,14 +26,16 @@ services:
       db:
         condition: service_healthy
     # The image's default command runs the production build, which only sets
-    # session cookies over HTTPS (as on Railway). Login would fail on plain
+    # the session cookie over HTTPS. Login would fail on plain
     # http://localhost, so run the dev server here instead.
-    command: sh -c "npx drizzle-kit push && exec npx tsx server/index.ts"
+    command: npx tsx server/index.ts
     environment:
       NODE_ENV: development
       PORT: "5000"
       DATABASE_URL: postgres://santa:santa@db:5432/santamatch
       SESSION_SECRET: ${SESSION_SECRET:-local-docker-dev-secret}
+      # Optional: codes to make admin accounts, separated by commas
+      ADMIN_CODES: ${ADMIN_CODES:-}
     ports:
       # Only reachable from this machine. Use "5000:5000" to open it to the network.
       - "127.0.0.1:5000:5000"

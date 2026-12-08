@@ -1,7 +1,7 @@
-# Engage X-Mas 2025 - BD/SWD Christmas Event
+# BD/SWD Christmas Party - Jingle & Mingle
 
 ## Overview
-A mobile-friendly Christmas event check-in web application for BD/SWD Christmas 2025. Participants check in with a simple 2-field registration (Code + Distinguishing Features) and engage in a Secret Santa matching game.
+A mobile-friendly Christmas event check-in web application for the BD/SWD Christmas Party ("Jingle & Mingle"). Participants check in with a simple 2-field registration (Code + Distinguishing Features) and engage in a Secret Santa matching game.
 
 ## Current State
 **Status**: MVP Complete - Ready for Testing
@@ -9,7 +9,8 @@ A mobile-friendly Christmas event check-in web application for BD/SWD Christmas 
 ## Tech Stack
 - **Frontend**: React + TypeScript, Tailwind CSS, Shadcn UI
 - **Backend**: Express.js + TypeScript
-- **Database**: PostgreSQL through the standard `pg` driver (works with Railway, Neon, or a local server)
+- **Database**: PostgreSQL through the standard `pg` driver, with SQL migrations applied by the server at start
+- **Hosting**: Render (Docker web service + Render Postgres), described in `render.yaml`
 - **State Management**: TanStack React Query
 - **Routing**: Wouter
 
@@ -40,12 +41,16 @@ A mobile-friendly Christmas event check-in web application for BD/SWD Christmas 
 │   │   └── index.css            # Global styles
 │   └── index.html
 ├── server/
-│   ├── db.ts                    # Database connection
+│   ├── db.ts                    # Database connection and migrations at start
 │   ├── index.ts                 # Server entry point
 │   ├── routes.ts                # API routes
 │   └── storage.ts               # Database storage interface
 ├── shared/
 │   └── schema.ts                # Database schema & types
+├── migrations/                  # SQL migrations generated from the schema
+├── Dockerfile                   # Production image (used by Render)
+├── docker-compose.yml           # Local run with its own PostgreSQL
+├── render.yaml                  # Render Blueprint (web service + database)
 └── design_guidelines.md         # UI/UX design guidelines
 ```
 
@@ -102,6 +107,9 @@ A mobile-friendly Christmas event check-in web application for BD/SWD Christmas 
 ### Settings
 - `GET /api/settings` - Get app settings
 
+### Hosting
+- `GET /healthz` - Health check for the hosting platform (does not touch the database)
+
 ### Admin
 - `GET /api/matches` - Get all matches (admin only)
 - `GET /api/admin/participants` - Get participants with search/filter (admin only)
@@ -133,23 +141,47 @@ A mobile-friendly Christmas event check-in web application for BD/SWD Christmas 
   - Code-based guessing game instead of email-based
   - Case normalization: all codes stored/compared in uppercase
 
-## Running the Project
+## Environment Variables
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | PostgreSQL connection string |
+| `SESSION_SECRET` | yes | Long random value that signs the session cookies |
+| `ADMIN_CODES` | no | Codes to make admin accounts, separated by commas (see below) |
+| `PORT` | no | Port to listen on (default 5000; Render sets it) |
+
+## Running Locally
 ```bash
-npm run dev          # Start development server
-npm run db:push      # Push schema changes to database
-docker compose up -d --build   # Run locally in Docker with its own PostgreSQL (http://localhost:5000)
+docker compose up -d --build   # App + its own PostgreSQL at http://localhost:5000
+docker compose logs -f app     # Follow the server log
+docker compose down            # Stop (add -v to also delete the local database)
 ```
+Without Docker: set `DATABASE_URL` and `SESSION_SECRET`, then `npm install` and `npm run dev`.
 
-## Deploying to Railway
-Railway builds and runs the `Dockerfile` at the repository root; no `railway.json` is used. The container creates or updates the database tables at start, then serves the production build on `$PORT`.
+The local run uses the dev server over plain http. The production build marks the session cookie `Secure`, so it only works behind HTTPS.
 
-Service variables to set on Railway:
-- `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (reference to the Railway PostgreSQL service)
-- `SESSION_SECRET` = a long random value
-
-Admin accounts are created in the database, for example:
-```sql
-INSERT INTO participants (code, distinguishing_features, is_admin)
-VALUES ('YOURCODE', 'Event admin', true)
-ON CONFLICT (code) DO UPDATE SET is_admin = true;
+## Changing the Database Schema
+The server applies the SQL files in `migrations/` when it starts. After changing `shared/schema.ts`:
+```bash
+npm run db:generate   # Writes a new SQL file into migrations/
 ```
+Commit the new file. It is applied on the next start, locally and on Render.
+
+## Admin Accounts
+Login is by code only, so an admin's code works like a password: choose one that is hard to guess.
+
+Set `ADMIN_CODES` (for example `ADMIN_CODES=MYSECRETCODE`). At start the server creates each listed code as an admin account, or gives the admin flag to an existing account with that code. Removing a code from the variable later does not take the admin flag away; remove that participant from the admin page instead.
+
+## Deploying to Render
+`render.yaml` is a Render Blueprint that creates the web service (built from the `Dockerfile`) and a PostgreSQL database, and connects them.
+
+1. Push this repository to GitHub.
+2. In the Render Dashboard choose **New > Blueprint** and select the repository.
+3. When asked, enter a value for `ADMIN_CODES`. `DATABASE_URL` and `SESSION_SECRET` are filled in by Render.
+4. Apply. Render builds the image, starts the server, and the server creates the tables.
+
+Every push to the linked branch deploys again.
+
+Notes on the free plan (see https://render.com/docs/free):
+- The web service stops after 15 minutes without traffic; the next visit takes about a minute to wake it up.
+- A free database expires 30 days after it is created.
+- The region is set to `singapore` in `render.yaml`. The web service and the database must be in the same region, and the region cannot be changed after creation.

@@ -38,6 +38,7 @@ export interface IStorage {
   createParticipant(participant: InsertParticipant): Promise<Participant>;
   updateParticipant(id: string, data: UpdateProfile): Promise<Participant>;
   deleteParticipant(id: string): Promise<void>;
+  ensureAdmins(codes: string[]): Promise<void>;
   hasMatchForParticipant(participantId: string): Promise<boolean>;
 
   // Match operations
@@ -164,6 +165,17 @@ export class DatabaseStorage implements IStorage {
 
       await tx.delete(participants).where(eq(participants.id, id));
     });
+  }
+
+  // Make each code an admin account: create it if it does not exist yet,
+  // otherwise only set the admin flag.
+  async ensureAdmins(codes: string[]): Promise<void> {
+    for (const code of codes) {
+      await db
+        .insert(participants)
+        .values({ code, distinguishingFeatures: "Event admin", isAdmin: true })
+        .onConflictDoUpdate({ target: participants.code, set: { isAdmin: true } });
+    }
   }
 
   async hasMatchForParticipant(participantId: string): Promise<boolean> {

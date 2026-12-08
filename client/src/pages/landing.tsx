@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Gift, Snowflake, Star } from "lucide-react";
 import { Link } from "wouter";
-import posterImage from "@assets/Image_(1)_1764841737771.png";
+import posterImage from "@assets/christmas-party-poster.webp";
 
 export default function Landing() {
   return (
@@ -24,10 +24,10 @@ export default function Landing() {
             <Star className="w-5 h-5 text-[#FFD700]" />
           </div>
           <h1 className="text-2xl md:text-3xl font-bold mb-2">
-            Engage X-Mas 2025
+            BD/SWD Christmas Party
           </h1>
           <p className="text-sm md:text-base opacity-90">
-            BD/SWD Christmas Event
+            Jingle &amp; Mingle
           </p>
         </div>
       </header>
@@ -36,10 +36,14 @@ export default function Landing() {
       <main className="flex-1 px-4 py-6 max-w-md mx-auto w-full">
         {/* Event Poster */}
         <div className="mb-6">
-          <img 
-            src={posterImage} 
-            alt="BD/SWD Engage Xmas - December 10, 3:00-5:30 PM at Etown 3 Floor 3" 
-            className="w-full rounded-lg shadow-lg"
+          {/* width/height give the browser the poster's shape before it loads,
+              so the buttons below do not jump */}
+          <img
+            src={posterImage}
+            alt="BD/SWD Christmas Party, Jingle & Mingle - December 23, 1:30-5:30 PM at the Co-working Space"
+            width={1080}
+            height={1700}
+            className="w-full h-auto rounded-lg shadow-lg"
             data-testid="img-event-poster"
           />
         </div>
@@ -71,7 +75,7 @@ export default function Landing() {
       <footer className="py-4 px-4 text-center border-t border-border">
         <div className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
           <Snowflake className="w-3 h-3" />
-          <span>Engage X-Mas 2025 - BD/SWD Christmas Event</span>
+          <span>BD/SWD Christmas Party - Jingle &amp; Mingle</span>
           <Snowflake className="w-3 h-3" />
         </div>
       </footer>

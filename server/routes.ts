@@ -31,15 +31,12 @@ export async function registerRoutes(
     tableName: "sessions",
   });
 
-  // Determine if we're behind HTTPS proxy (Replit always uses HTTPS)
-  const isReplit = !!process.env.REPL_ID || !!process.env.REPLIT_DOMAINS;
-  const isProduction = process.env.NODE_ENV === "production";
-  const useSecureCookies = isProduction || isReplit;
-  
-  console.log("Session config - isReplit:", isReplit);
+  // In production the app runs behind the host's HTTPS proxy, so the session
+  // cookie is marked Secure. Local development uses plain http.
+  const useSecureCookies = process.env.NODE_ENV === "production";
+
   console.log("Session config - useSecureCookies:", useSecureCookies);
-  console.log("Session config - sameSite:", useSecureCookies ? "none" : "lax");
-  
+
   app.use(
     session({
       secret: process.env.SESSION_SECRET!,
@@ -51,7 +48,7 @@ export async function registerRoutes(
         httpOnly: true,
         secure: useSecureCookies,
         maxAge: 24 * 60 * 60 * 1000, // 24 hours
-        sameSite: useSecureCookies ? "none" : "lax",
+        sameSite: "lax",
       },
     })
   );

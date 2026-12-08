@@ -1,0 +1,31 @@
+# Render Blueprint: the web app (built from the Dockerfile) and its PostgreSQL
+# database. In the Render Dashboard choose New > Blueprint and pick this repo.
+# Reference: https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: santamatch
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    envVars:
+      # Connection string of the database below, over Render's private network
+      - key: DATABASE_URL
+        fromDatabase:
+          name: santamatch-db
+          property: connectionString
+      # Signs the session cookies. Render generates a random value once.
+      - key: SESSION_SECRET
+        generateValue: true
+      # Codes to make admin accounts, separated by commas. Render asks for the
+      # value when the Blueprint is created, so it is not stored in Git.
+      - key: ADMIN_CODES
+        sync: false
+
+databases:
+  - name: santamatch-db
+    plan: free
+    # Must be the same region as the web service to use the private network
+    region: singapore
+    postgresMajorVersion: "16"
